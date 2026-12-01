@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GMAT MCP — Prueba cruda de órbitas</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 20px; background: #111318; color: #e6e8ee; }
+    h1 { font-size: 1.25rem; margin: 0 0 6px; }
+    .meta { color: #9aa3b2; font-size: 0.9rem; margin-bottom: 16px; }
+    .card { background: #1a1e26; border: 1px solid #2b3240; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+    label { display: flex; flex-direction: column; font-size: 0.85rem; color: #b8c0ce; gap: 4px; min-width: 160px; }
+    input, select, button { font: inherit; padding: 6px 8px; border-radius: 5px; border: 1px solid #394254; background: #0f1218; color: #eef1f7; }
+    button { background: #2563eb; border-color: #2563eb; cursor: pointer; font-weight: 600; padding: 8px 14px; }
+    button.secondary { background: #262c38; border-color: #3a4356; font-weight: 500; }
+    button:disabled { opacity: 0.5; cursor: wait; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+    pre { background: #0c0e13; border: 1px solid #242a36; border-radius: 6px; padding: 10px; overflow: auto; max-height: 460px; font-size: 0.8rem; margin: 6px 0 0; }
+    .ok { color: #4ade80; }
+    .err { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>GMAT MCP — Prueba cruda (Elijo órbita → Mando JSON → Recibo JSON)</h1>
+  <div id="engine-meta" class="meta">Conectando con GMAT MCP...</div>
+
+  <div class="card">
+    <div class="row" id="presets-row"></div>
+    <div class="row">
+      <label>Nombre nave <input id="name" value="SatLEO" /></label>
+      <label>Sistema de coordenadas <select id="coordinate_system"></select></label>
+      <label>Propagador (GMAT) <select id="propagator"></select></label>
+      <label>Tipo de estado
+        <select id="state_type">
+          <option value="Cartesian">Cartesian (km, km/s)</option>
+          <option value="Keplerian">Keplerian (km, deg)</option>
+        </select>
+      </label>
+      <label>Duración (s) <input id="duration_s" type="number" step="any" value="5828.517" /></label>
+      <label>Época (UTCGregorian) <input id="epoch" value="01 Jan 2026 00:00:00.000" style="min-width:210px" /></label>
+    </div>
+
+    <div class="row" id="state-inputs"></div>
+
+    <div class="row" style="align-items:center; margin-top:8px;">
+      <button id="run-btn">Simular en GMAT (vía MCP)</button>
+      <label style="flex-direction:row; align-items:center; gap:6px; min-width:auto;">
+        <input id="groundtrack" type="checkbox" /> Incluir groundtrack (Lat/Lon/Alt)
+      </label>
+      <span id="status-msg" class="meta" style="margin:0;"></span>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <strong>1. Llamadas JSON enviadas al MCP (stdin/stdout → worker.py)</strong>
+      <pre id="sent-json">{}</pre>
+    </div>
+    <div class="card">
+      <strong>2. Resultado crudo devuelto por GMAT</strong>
+      <pre id="recv-json">{}</pre>
+    </div>
+  </div>
+
+  <script>
+    const STATE_KEYS = {
+      Cartesian: [
+        ["X", "X (km)"], ["Y", "Y (km)"], ["Z", "Z (km)"],
+        ["VX", "VX (km/s)"], ["VY", "VY (km/s)"], ["VZ", "VZ (km/s)"],
+      ],
+      Keplerian: [
+        ["SMA", "SMA (km)"], ["ECC", "ECC (-)"], ["INC", "INC (deg)"],
+        ["RAAN", "RAAN (deg)"], ["AOP", "AOP (deg)"], ["TA", "TA (deg)"],
+      ],
+    };
+
+    let catalog = null;
+
+    function renderStateInputs(type, values = {}) {
+      const box = document.getElementById("state-inputs");
+      box.innerHTML = "";
+      for (const [key, label] of STATE_KEYS[type]) {
+        const lbl = document.createElement("label");
+        lbl.textContent = label;
+        const inp = document.createElement("input");
+        inp.type = "number";
+        inp.step = "any";
+        inp.dataset.stateKey = key;
+        inp.value = values[key] ?? 0;
+        lbl.appendChild(inp);
+        box.appendChild(lbl);
+      }
+    }
+
+    function applyPreset(preset) {
+      document.getElementById("name").value = preset.name;
+      document.getElementById("coordinate_system").value = preset.coordinate_system;
+      document.getElementById("propagator").value = preset.propagator;
+      document.getElementById("state_type").value = preset.state_type;
+      document.getElementById("duration_s").value = preset.duration_s;
+      renderStateInputs(preset.state_type, preset.state);
+    }
+
+    async function loadCatalog() {
+      const res = await fetch("/api/catalog");
+      catalog = await res.json();
+      if (!res.ok) {
+        document.getElementById("engine-meta").innerHTML = `<span class="err">${catalog.error}</span>`;
+        return;
+      }
+      const eng = catalog.engine;
+      document.getElementById("engine-meta").innerHTML =
+        `<span class="ok">● Conectado</span> — NASA GMAT <b>${eng.version}</b> (${eng.build_date}) | Perfil: <code>${eng.profile_id}</code> | Sesión: <code>${eng.session_id}</code>`;
+
+      const csSel = document.getElementById("coordinate_system");
+      csSel.innerHTML = catalog.coordinate_systems.map(c => `<option value="${c}">${c}</option>`).join("");
+
+      const propSel = document.getElementById("propagator");
+      propSel.innerHTML = catalog.propagators.map(p => `<option value="${p}">${p}</option>`).join("");
+
+      const presetsRow = document.getElementById("presets-row");
+      presetsRow.innerHTML = "";
+      for (const [id, preset] of Object.entries(catalog.presets)) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "secondary";
+        btn.textContent = preset.label;
+        btn.onclick = () => applyPreset(preset);
+        presetsRow.appendChild(btn);
+      }
+      applyPreset(catalog.presets.leo_circular);
+    }
+
+    document.getElementById("state_type").addEventListener("change", (e) => {
+      renderStateInputs(e.target.value, {});
+    });
+
+    document.getElementById("run-btn").addEventListener("click", async () => {
+      const btn = document.getElementById("run-btn");
+      const status = document.getElementById("status-msg");
+      btn.disabled = true;
+      status.textContent = "Ejecutando en GMAT vía MCP...";
+
+      const state = {};
+      for (const inp of document.querySelectorAll("#state-inputs input")) {
+        state[inp.dataset.stateKey] = parseFloat(inp.value);
+      }
+      const payload = {
+        name: document.getElementById("name").value,
+        epoch: document.getElementById("epoch").value,
+        coordinate_system: document.getElementById("coordinate_system").value,
+        propagator: document.getElementById("propagator").value,
+        state_type: document.getElementById("state_type").value,
+        state,
+        duration_s: parseFloat(document.getElementById("duration_s").value),
+        collect_groundtrack: document.getElementById("groundtrack").checked,
+      };
+
+      try {
+        const res = await fetch("/api/simulate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          status.innerHTML = `<span class="err">Error: ${data.error}</span>`;
+          document.getElementById("recv-json").textContent = JSON.stringify(data, null, 2);
+        } else {
+          status.innerHTML = `<span class="ok">OK (${data.elapsed_ms} ms, ${data.sample_count} muestras)</span>`;
+          document.getElementById("sent-json").textContent = JSON.stringify(
+            { gui_request: payload, mcp_calls: data.mcp_calls },
+            null,
+            2
+          );
+          const { mcp_calls, ...gmatOutput } = data;
+          document.getElementById("recv-json").textContent = JSON.stringify(gmatOutput, null, 2);
+        }
+      } catch (err) {
+        status.innerHTML = `<span class="err">Error de red: ${err}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    loadCatalog();
+  </script>
+</body>
+</html>
