@@ -137,6 +137,21 @@ def _extract_fields(obj_payload: dict[str, Any]) -> dict[str, Any]:
     return {f["name"]: f.get("value") for f in fields if isinstance(f, dict) and "name" in f}
 
 
+def _summarize_response(tool_name: str, result: Any) -> Any:
+    """Devuelve una copia compacta de la respuesta MCP para inspección en la web sin saturar el navegador."""
+    if tool_name == "query_results" and isinstance(result, dict):
+        rows = result.get("rows", [])
+        if isinstance(rows, list) and len(rows) > 5:
+            return {
+                **result,
+                "rows": rows[:3],
+                "_rows_truncated": True,
+                "_total_rows_in_page": len(rows),
+                "_note": f"Mostrando 3 de {len(rows)} filas de esta página para legibilidad",
+            }
+    return result
+
+
 class GmatMcpClient:
     """Cliente MCP 100% JSON: crea objetos, campos y comandos directamente sobre worker.py sin generar .script."""
 
@@ -154,6 +169,7 @@ class GmatMcpClient:
         self._mcp: ClientSession | None = None
         self.session_id: str | None = None
         self.engine_info: dict[str, Any] = {}
+        self.startup_trace: list[dict[str, Any]] = []
         self._has_run = False
 
     async def __aenter__(self) -> "GmatMcpClient":
@@ -175,7 +191,15 @@ class GmatMcpClient:
         self._mcp = await self._stack.enter_async_context(ClientSession(read, write))
         await self._mcp.initialize()
 
-        sess = await self._call("create_session", {"profile_id": self.profile_id})
+        self.startup_trace = []
+        sess = await self._call(
+            "create_session",
+            {"profile_id": self.profile_id},
+            log=self.startup_trace,
+            phase="startup",
+            direction="ida",
+            summary=f"Abre sesión GMAT con perfil '{self.profile_id}'",
+        )
         self.session_id = sess["session_id"]
         self.engine_info = sess.get("engine", {})
         return self
@@ -195,23 +219,63 @@ class GmatMcpClient:
         tool_name: str,
         arguments: dict[str, Any],
         log: list[dict[str, Any]] | None = None,
+        *,
+        phase: str = "mcp",
+        direction: Literal["ida", "vuelta"] = "ida",
+        summary: str = "",
     ) -> Any:
         assert self._mcp is not None
-        if log is not None:
-            log.append({"tool": tool_name, "arguments": arguments})
+        t0 = time.perf_counter()
         res = await self._mcp.call_tool(tool_name, arguments)
-        return _parse_tool_result(res)
+        parsed = _parse_tool_result(res)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        if log is not None:
+            log.append(
+                {
+                    "seq": len(log) + 1,
+                    "phase": phase,
+                    "direction": direction,
+                    "summary": summary or f"Llama a herramienta MCP '{tool_name}'",
+                    "tool": tool_name,
+                    "arguments": arguments,
+                    "response": _summarize_response(tool_name, parsed),
+                    "elapsed_ms": elapsed_ms,
+                }
+            )
+        return parsed
 
     async def get_catalog(self) -> dict[str, Any]:
         """Consulta en vivo a GMAT qué propagadores, cuerpos y sistemas de coordenadas soporta."""
         assert self.session_id is not None
         sid = self.session_id
-        classes_res = await self._call("list_classes", {"session_id": sid, "type": "Propagator"})
+        catalog_trace: list[dict[str, Any]] = list(self.startup_trace)
+        classes_res = await self._call(
+            "list_classes",
+            {"session_id": sid, "type": "Propagator"},
+            log=catalog_trace,
+            phase="catalog",
+            direction="vuelta",
+            summary="Consulta a GMAT las clases de Propagator disponibles",
+        )
         all_props = classes_res.get("classes", [])
         # Filtramos los integradores numéricos compatibles con Prop.Type
         propagators = [p for p in GMAT_PROPAGATORS if p in all_props] or GMAT_PROPAGATORS
-        bodies_res = await self._call("list_objects", {"session_id": sid, "type": "CelestialBody"})
-        cs_res = await self._call("list_objects", {"session_id": sid, "type": "CoordinateSystem"})
+        bodies_res = await self._call(
+            "list_objects",
+            {"session_id": sid, "type": "CelestialBody"},
+            log=catalog_trace,
+            phase="catalog",
+            direction="vuelta",
+            summary="Consulta a GMAT los cuerpos celestes cargados",
+        )
+        cs_res = await self._call(
+            "list_objects",
+            {"session_id": sid, "type": "CoordinateSystem"},
+            log=catalog_trace,
+            phase="catalog",
+            direction="vuelta",
+            summary="Consulta a GMAT los sistemas de coordenadas disponibles",
+        )
         return {
             "engine": {
                 "version": self.engine_info.get("version"),
@@ -223,6 +287,7 @@ class GmatMcpClient:
             "celestial_bodies": bodies_res.get("objects", ["Earth"]),
             "coordinate_systems": cs_res.get("objects", ["EarthMJ2000Eq"]),
             "state_types": ["Cartesian", "Keplerian"],
+            "catalog_trace": catalog_trace,
         }
 
     async def simulate_orbit(self, spec: OrbitSpec) -> OrbitResult:
@@ -247,11 +312,25 @@ class GmatMcpClient:
 
         # Si ya ejecutamos otra órbita en esta sesión, limpiamos el worker antes de crear nuevos objetos
         if self._has_run:
-            await self._call("reset_session", {"session_id": sid}, mcp_calls)
+            await self._call(
+                "reset_session",
+                {"session_id": sid},
+                mcp_calls,
+                phase="setup",
+                direction="ida",
+                summary="Reinicia la sesión de GMAT para limpiar objetos anteriores",
+            )
         self._has_run = True
 
         # 1) Crear Spacecraft y configurar sus campos por JSON
-        await self._call("create_object", {"session_id": sid, "type": "Spacecraft", "name": spec.name}, mcp_calls)
+        await self._call(
+            "create_object",
+            {"session_id": sid, "type": "Spacecraft", "name": spec.name},
+            mcp_calls,
+            phase="setup_spacecraft",
+            direction="ida",
+            summary=f"Crea objeto Spacecraft '{spec.name}' en memoria de GMAT",
+        )
         sat_fields: list[tuple[str, Any]] = [
             ("DateFormat", spec.date_format),
             ("Epoch", spec.epoch),
@@ -263,16 +342,29 @@ class GmatMcpClient:
                 "set_field",
                 {"session_id": sid, "name": spec.name, "field": field_name, "value": value},
                 mcp_calls,
+                phase="setup_spacecraft",
+                direction="ida",
+                summary=f"Asigna {spec.name}.{field_name} = {value}",
             )
 
         # 2) Crear Propagator y asignar el integrador por JSON
         #    (En GMAT R2026a, PropSetup expone InitialStepSize/Accuracy como read-only en set_field directo
         #     porque pertenecen al integrador interno; el integrador se selecciona via Prop.Type)
-        await self._call("create_object", {"session_id": sid, "type": "Propagator", "name": "Prop"}, mcp_calls)
+        await self._call(
+            "create_object",
+            {"session_id": sid, "type": "Propagator", "name": "Prop"},
+            mcp_calls,
+            phase="setup_propagator",
+            direction="ida",
+            summary="Crea objeto Propagator 'Prop' en GMAT",
+        )
         await self._call(
             "set_field",
             {"session_id": sid, "name": "Prop", "field": "Type", "value": resolved_prop},
             mcp_calls,
+            phase="setup_propagator",
+            direction="ida",
+            summary=f"Configura integrador numérico Prop.Type = '{resolved_prop}'",
         )
 
         # 4) Añadir comando Propagate a la secuencia de misión por JSON
@@ -284,10 +376,20 @@ class GmatMcpClient:
                 "description": f"Prop({spec.name}) {{{spec.name}.ElapsedSecs = {spec.duration_s!r}}}",
             },
             mcp_calls,
+            phase="setup_mission",
+            direction="ida",
+            summary=f"Añade comando Propagate durante {spec.duration_s} s",
         )
 
         # 5) Validar misión y leer estado cartesiano inicial
-        await self._call("validate_mission", {"session_id": sid}, mcp_calls)
+        await self._call(
+            "validate_mission",
+            {"session_id": sid},
+            mcp_calls,
+            phase="validate",
+            direction="ida",
+            summary="Valida consistencia de objetos y secuencia en GMAT",
+        )
         init_obj = await self._call(
             "get_object",
             {
@@ -297,6 +399,9 @@ class GmatMcpClient:
                 "view": "configured",
             },
             mcp_calls,
+            phase="validate",
+            direction="vuelta",
+            summary=f"Lee estado cartesiano inicial configurado de '{spec.name}' desde GMAT",
         )
         init_fields = _extract_fields(init_obj)
         initial_cartesian = {k: float(init_fields[k]) for k in ("X", "Y", "Z", "VX", "VY", "VZ")}
@@ -321,13 +426,32 @@ class GmatMcpClient:
                 },
             },
             mcp_calls,
+            phase="configure_results",
+            direction="ida",
+            summary="Indica a GMAT qué variables registrar en el dataset 'orbit'",
         )
 
         # 7) Ejecutar simulación y esperar resultado
-        run = await self._call("run_mission", {"session_id": sid}, mcp_calls)
+        run = await self._call(
+            "run_mission",
+            {"session_id": sid},
+            mcp_calls,
+            phase="execute",
+            direction="ida",
+            summary="Dispara la ejecución numérica de la misión en NASA GMAT",
+        )
         run_id = run["run_id"]
+        poll_count = 0
         while True:
-            run_status = await self._call("get_run", {"run_id": run_id})
+            poll_count += 1
+            run_status = await self._call(
+                "get_run",
+                {"run_id": run_id},
+                mcp_calls,
+                phase="poll_status",
+                direction="vuelta",
+                summary=f"Consulta estado de ejecución en GMAT (sondeo #{poll_count})",
+            )
             if run_status.get("status") not in ("queued", "running"):
                 break
             await asyncio.sleep(0.1)
@@ -360,12 +484,23 @@ class GmatMcpClient:
                 ],
                 "view": "runtime",
             },
+            mcp_calls,
+            phase="read_results",
+            direction="vuelta",
+            summary=f"Recupera estado final (runtime) de '{spec.name}' calculado por GMAT",
         )
         ff = _extract_fields(final_obj)
         final_cartesian = {k: float(ff[k]) for k in ("X", "Y", "Z", "VX", "VY", "VZ")}
         final_keplerian = {k: float(ff[k]) for k in ("SMA", "ECC", "INC", "RAAN", "AOP", "TA")}
 
-        ds_list = await self._call("list_datasets", {"run_id": run_id})
+        ds_list = await self._call(
+            "list_datasets",
+            {"run_id": run_id},
+            mcp_calls,
+            phase="read_results",
+            direction="vuelta",
+            summary="Lista los datasets generados por GMAT y sus estadísticas",
+        )
         ds_meta = next(
             (d for d in ds_list.get("datasets", []) if d.get("id") == "orbit" or d.get("dataset_id") == "orbit"),
             {},
@@ -373,10 +508,16 @@ class GmatMcpClient:
         columns: list[str] = []
         rows: list[list[float | None]] = []
         offset = 0
+        page_num = 0
         while True:
+            page_num += 1
             page = await self._call(
                 "query_results",
                 {"run_id": run_id, "dataset_id": "orbit", "offset": offset, "limit": 500},
+                mcp_calls,
+                phase="read_results",
+                direction="vuelta",
+                summary=f"Descarga página #{page_num} de muestras orbitales (offset={offset}) desde GMAT",
             )
             if not columns:
                 raw_cols = page.get("columns", [])

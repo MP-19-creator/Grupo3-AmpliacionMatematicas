@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import math
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -128,9 +129,15 @@ async def api_simulate(request: Request) -> JSONResponse:
         return JSONResponse({"error": f"Payload invalido: {exc}"}, status_code=400)
 
     try:
+        t_http_start = time.perf_counter()
         async with _sim_lock:
             res = await _client.simulate_orbit(spec)
+        t_inv_start = time.perf_counter()
         invariants = evaluate_invariants(res)
+        invariants_ms = round((time.perf_counter() - t_inv_start) * 1000.0, 2)
+        backend_total_ms = round((time.perf_counter() - t_http_start) * 1000.0, 2)
+        ida_calls = sum(1 for c in res.mcp_calls if c.get("direction") == "ida")
+        vuelta_calls = sum(1 for c in res.mcp_calls if c.get("direction") == "vuelta")
         return JSONResponse(
             {
                 "run_id": res.run_id,
@@ -148,6 +155,17 @@ async def api_simulate(request: Request) -> JSONResponse:
                 "rows_tail": res.rows[-3:] if len(res.rows) > 10 else [],
                 "dataset_stats": res.dataset_stats,
                 "mcp_calls": res.mcp_calls,
+                "flow_summary": {
+                    "ida_calls": ida_calls,
+                    "vuelta_calls": vuelta_calls,
+                    "total_mcp_calls": len(res.mcp_calls),
+                    "gmat_elapsed_ms": round(res.elapsed_ms, 2),
+                    "invariants_ms": invariants_ms,
+                    "backend_total_ms": backend_total_ms,
+                    "transport_web_backend": "HTTP POST /api/simulate (JSON)",
+                    "transport_backend_mcp": "MCP JSON-RPC 2.0 sobre stdio",
+                    "transport_mcp_gmat": "worker.py -> NASA GMAT C++ API (en memoria)",
+                },
             }
         )
     except Exception as exc:

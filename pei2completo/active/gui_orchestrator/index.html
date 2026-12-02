@@ -3,64 +3,530 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>GMAT MCP — Prueba cruda de órbitas</title>
+  <title>Flujo Web ↔ API ↔ MCP ↔ NASA GMAT</title>
   <style>
-    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 20px; background: #111318; color: #e6e8ee; }
-    h1 { font-size: 1.25rem; margin: 0 0 6px; }
-    .meta { color: #9aa3b2; font-size: 0.9rem; margin-bottom: 16px; }
-    .card { background: #1a1e26; border: 1px solid #2b3240; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
-    .row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
-    label { display: flex; flex-direction: column; font-size: 0.85rem; color: #b8c0ce; gap: 4px; min-width: 160px; }
-    input, select, button { font: inherit; padding: 6px 8px; border-radius: 5px; border: 1px solid #394254; background: #0f1218; color: #eef1f7; }
-    button { background: #2563eb; border-color: #2563eb; cursor: pointer; font-weight: 600; padding: 8px 14px; }
-    button.secondary { background: #262c38; border-color: #3a4356; font-weight: 500; }
-    button:disabled { opacity: 0.5; cursor: wait; }
-    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    :root {
+      --bg: #0c0f16;
+      --panel: #141923;
+      --panel-2: #1a2130;
+      --border: #263145;
+      --text: #e8edf7;
+      --muted: #8f9db6;
+      --ida: #38bdf8;
+      --ida-bg: rgba(56, 189, 248, 0.13);
+      --vuelta: #34d399;
+      --vuelta-bg: rgba(52, 211, 153, 0.13);
+      --gmat: #c084fc;
+      --gmat-bg: rgba(192, 132, 252, 0.15);
+      --err: #f87171;
+      --accent: #3b82f6;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 18px;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+
+    .container { max-width: 1400px; margin: 0 auto; }
+
+    /* Top bar */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; font-weight: 700; }
+    .conn-pill {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .ok { color: var(--vuelta); font-weight: 600; }
+    .err { color: var(--err); font-weight: 600; }
+
+    /* Cards */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .card-title { font-size: 0.92rem; font-weight: 700; letter-spacing: 0.01em; }
+
+    /* Mini Glossary */
+    .glossary {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 960px) { .glossary { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .glossary { grid-template-columns: 1fr; } }
+    .gloss-item {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .gloss-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+      letter-spacing: 0.04em;
+    }
+    .g-json { background: rgba(251, 191, 36, 0.14); color: #fcd34d; }
+    .g-api { background: var(--ida-bg); color: #7dd3fc; }
+    .g-mcp { background: var(--vuelta-bg); color: #6ee7b7; }
+    .g-gmat { background: var(--gmat-bg); color: #e9d5ff; }
+    .gloss-text { font-size: 0.8rem; color: #c7d2e6; margin: 0; }
+
+    /* Pipeline diagram */
+    .pipeline {
+      display: grid;
+      grid-template-columns: 1fr 112px 1fr 112px 1fr 112px 1fr;
+      align-items: center;
+      gap: 6px;
+    }
+    @media (max-width: 1020px) {
+      .pipeline { grid-template-columns: 1fr; gap: 8px; }
+      .arrow-col { flex-direction: row !important; justify-content: center; gap: 10px; }
+    }
+
+    .node {
+      background: var(--panel-2);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      cursor: pointer;
+      transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
+    }
+    .node:hover { border-color: #4c6085; }
+    .node.active-ida { border-color: var(--ida); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22); transform: translateY(-2px); }
+    .node.active-vuelta { border-color: var(--vuelta); box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22); transform: translateY(-2px); }
+    .node.active-gmat { border-color: var(--gmat); box-shadow: 0 0 0 3px rgba(192, 132, 252, 0.25); transform: translateY(-2px); }
+
+    .node-title { font-weight: 700; font-size: 0.94rem; }
+    .node-sub {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.74rem;
+      color: #9bb1d6;
+      margin: 2px 0 8px;
+    }
+    .node-metric {
+      font-size: 0.74rem;
+      background: #0d111a;
+      border: 1px solid #222c3f;
+      border-radius: 6px;
+      padding: 3px 8px;
+      color: #cbd5e1;
+      display: inline-block;
+    }
+
+    .arrow-col { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    .arrow-pill {
+      width: 100%;
+      text-align: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 5px 4px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0f1420;
+      transition: all 0.2s;
+    }
+    .arrow-pill.ida { border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
+    .arrow-pill.vuelta { border-color: rgba(52, 211, 153, 0.35); color: #6ee7b7; }
+    .arrow-pill.lit-ida { background: var(--ida-bg); border-color: var(--ida); color: #e0f2fe; box-shadow: 0 0 10px rgba(56, 189, 248, 0.35); }
+    .arrow-pill.lit-vuelta { background: var(--vuelta-bg); border-color: var(--vuelta); color: #d1fae5; box-shadow: 0 0 10px rgba(52, 211, 153, 0.35); }
+
+    .status-strip {
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #0e131d;
+      border: 1px solid var(--border);
+      font-size: 0.83rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      color: #d6e1f2;
+    }
+
+    /* Controls */
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    label {
+      display: flex;
+      flex-direction: column;
+      font-size: 0.76rem;
+      color: var(--muted);
+      gap: 3px;
+      min-width: 135px;
+    }
+    input, select, button {
+      font: inherit;
+      font-size: 0.83rem;
+      padding: 6px 9px;
+      border-radius: 6px;
+      border: 1px solid #334059;
+      background: #0d111a;
+      color: var(--text);
+    }
+    button {
+      background: var(--accent);
+      border-color: var(--accent);
+      cursor: pointer;
+      font-weight: 600;
+      padding: 7px 13px;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button.secondary { background: #1e2636; border-color: #34415b; font-weight: 500; color: #dbe3f0; }
+    button.secondary.active { background: #1a3354; border-color: var(--ida); color: #e0f2fe; }
+    button:disabled { opacity: 0.45; cursor: wait; }
+
+    details.params-box { margin-top: 10px; }
+    details.params-box summary {
+      cursor: pointer;
+      font-size: 0.8rem;
+      color: var(--muted);
+      user-select: none;
+      margin-bottom: 8px;
+    }
+
+    /* KPI strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 11px;
+    }
+    .kpi-label { font-size: 0.72rem; color: var(--muted); }
+    .kpi-value { font-size: 0.98rem; font-weight: 700; margin-top: 2px; }
+
+    /* Flow explorer */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .flow-split {
+      display: grid;
+      grid-template-columns: minmax(320px, 44%) 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { .flow-split { grid-template-columns: 1fr; } }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 600px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .phase-divider {
+      font-size: 0.71rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 5px 9px;
+      border-radius: 6px;
+      margin-top: 4px;
+    }
+    .phase-divider.ida { background: var(--ida-bg); color: #7dd3fc; }
+    .phase-divider.gmat { background: var(--gmat-bg); color: #e9d5ff; }
+    .phase-divider.vuelta { background: var(--vuelta-bg); color: #6ee7b7; }
+
+    .step-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .step-item:hover { background: #222c40; }
+    .step-item.dir-ida { border-left-color: var(--ida); }
+    .step-item.dir-vuelta { border-left-color: var(--vuelta); }
+    .step-item.dir-gmat { border-left-color: var(--gmat); }
+    .step-item.selected { background: #23324d; border-color: #60a5fa; }
+
+    .step-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 2px; }
+    .step-route { font-size: 0.69rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; }
+    .route-ida { background: var(--ida-bg); color: #7dd3fc; }
+    .route-vuelta { background: var(--vuelta-bg); color: #6ee7b7; }
+    .route-gmat { background: var(--gmat-bg); color: #e9d5ff; }
+    .step-ms { font-size: 0.72rem; color: var(--muted); }
+    .step-tool {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+    .step-summary { font-size: 0.79rem; color: #b9c5db; }
+
+    /* Inspector */
+    .inspector {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      position: sticky;
+      top: 12px;
+    }
+    .inspector-head { border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 10px; }
+    .inspector-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .tag {
+      background: #0d121c;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 0.73rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #cbd5e1;
+    }
+    .inspector-title { font-size: 0.94rem; font-weight: 700; }
+    .inspector-desc { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+
+    .io-block { margin-bottom: 10px; }
+    .io-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    .io-head.out { color: #7dd3fc; }
+    .io-head.in { color: #6ee7b7; }
+    .copy-btn { font-size: 0.7rem; padding: 2px 7px; background: #121824; border: 1px solid #334155; color: var(--muted); }
+
+    pre {
+      background: #090c12;
+      border: 1px solid #20293b;
+      border-radius: 7px;
+      padding: 9px;
+      overflow: auto;
+      max-height: 235px;
+      font-size: 0.76rem;
+      margin: 0;
+      color: #dbe7ff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
-    pre { background: #0c0e13; border: 1px solid #242a36; border-radius: 6px; padding: 10px; overflow: auto; max-height: 460px; font-size: 0.8rem; margin: 6px 0 0; }
-    .ok { color: #4ade80; }
-    .err { color: #f87171; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <h1>GMAT MCP — Prueba cruda (Elijo órbita → Mando JSON → Recibo JSON)</h1>
-  <div id="engine-meta" class="meta">Conectando con GMAT MCP...</div>
+  <div class="container">
+    <header>
+      <h1>Flujo Web ↔ API ↔ MCP ↔ NASA GMAT</h1>
+      <div id="engine-meta" class="conn-pill">Conectando...</div>
+    </header>
 
-  <div class="card">
-    <div class="row" id="presets-row"></div>
-    <div class="row">
-      <label>Nombre nave <input id="name" value="SatLEO" /></label>
-      <label>Sistema de coordenadas <select id="coordinate_system"></select></label>
-      <label>Propagador (GMAT) <select id="propagator"></select></label>
-      <label>Tipo de estado
-        <select id="state_type">
-          <option value="Cartesian">Cartesian (km, km/s)</option>
-          <option value="Keplerian">Keplerian (km, deg)</option>
-        </select>
-      </label>
-      <label>Duración (s) <input id="duration_s" type="number" step="any" value="5828.517" /></label>
-      <label>Época (UTCGregorian) <input id="epoch" value="01 Jan 2026 00:00:00.000" style="min-width:210px" /></label>
+    <!-- GLOSARIO RÁPIDO -->
+    <div class="glossary">
+      <div class="gloss-item">
+        <span class="gloss-tag g-json">JSON</span>
+        <p class="gloss-text">Formato de datos clave-valor (<code>{"X": 7000}</code>) que viaja entre todas las capas.</p>
+      </div>
+      <div class="gloss-item">
+        <span class="gloss-tag g-api">API (HTTP)</span>
+        <p class="gloss-text">Puerta del servidor web (<code>/api/simulate</code>) que recibe peticiones de la web y responde.</p>
+      </div>
+      <div class="gloss-item">
+        <span class="gloss-tag g-mcp">MCP (stdio)</span>
+        <p class="gloss-text">Protocolo en JSON que controla GMAT llamando a herramientas (<code>create_object</code>, <code>run_mission</code>).</p>
+      </div>
+      <div class="gloss-item">
+        <span class="gloss-tag g-gmat">API C++ GMAT</span>
+        <p class="gloss-text">Motor físico de la NASA en memoria: crea la nave y propaga la órbita sin archivos <code>.script</code>.</p>
+      </div>
     </div>
 
-    <div class="row" id="state-inputs"></div>
-
-    <div class="row" style="align-items:center; margin-top:8px;">
-      <button id="run-btn">Simular en GMAT (vía MCP)</button>
-      <label style="flex-direction:row; align-items:center; gap:6px; min-width:auto;">
-        <input id="groundtrack" type="checkbox" /> Incluir groundtrack (Lat/Lon/Alt)
-      </label>
-      <span id="status-msg" class="meta" style="margin:0;"></span>
-    </div>
-  </div>
-
-  <div class="grid2">
+    <!-- MAPA VISUAL -->
     <div class="card">
-      <strong>1. Llamadas JSON enviadas al MCP (stdin/stdout → worker.py)</strong>
-      <pre id="sent-json">{}</pre>
+      <div class="card-head">
+        <div class="card-title">Mapa del viaje de datos</div>
+        <button id="replay-btn" type="button" class="secondary" disabled>▶ Animar ida y vuelta</button>
+      </div>
+
+      <div class="pipeline">
+        <div class="node" id="node-web" data-layer="web">
+          <div class="node-title">🌐 Web</div>
+          <div class="node-sub">index.html</div>
+          <div class="node-metric" id="metric-web">Formulario → JSON</div>
+        </div>
+
+        <div class="arrow-col">
+          <div class="arrow-pill ida" id="arr-web-be">IDA →<br/>API HTTP (JSON)</div>
+          <div class="arrow-pill vuelta" id="arr-be-web">← VUELTA<br/>API HTTP (JSON)</div>
+        </div>
+
+        <div class="node" id="node-backend" data-layer="backend">
+          <div class="node-title">⚙️ API Backend</div>
+          <div class="node-sub">web_app.py · gmat_client.py</div>
+          <div class="node-metric" id="metric-backend">HTTP ↔ MCP</div>
+        </div>
+
+        <div class="arrow-col">
+          <div class="arrow-pill ida" id="arr-be-mcp">IDA →<br/>MCP (JSON-RPC)</div>
+          <div class="arrow-pill vuelta" id="arr-mcp-be">← VUELTA<br/>MCP (JSON-RPC)</div>
+        </div>
+
+        <div class="node" id="node-mcp" data-layer="mcp">
+          <div class="node-title">🔌 Servidor MCP</div>
+          <div class="node-sub">server.py · worker.py</div>
+          <div class="node-metric" id="metric-mcp">Sesión activa</div>
+        </div>
+
+        <div class="arrow-col">
+          <div class="arrow-pill ida" id="arr-mcp-gmat">IDA →<br/>API C++ GMAT</div>
+          <div class="arrow-pill vuelta" id="arr-gmat-mcp">← VUELTA<br/>Estado + Dataset</div>
+        </div>
+
+        <div class="node" id="node-gmat" data-layer="gmat">
+          <div class="node-title">🛰️ NASA GMAT</div>
+          <div class="node-sub">libGmatBase (C++)</div>
+          <div class="node-metric" id="metric-gmat">Motor listo</div>
+        </div>
+      </div>
+
+      <div class="status-strip">
+        <span id="narration-text">Pulsa <strong>Simular</strong> para ver el viaje completo de ida y vuelta.</span>
+        <span id="status-msg"></span>
+      </div>
     </div>
+
+    <!-- CONTROLES DE SIMULACIÓN -->
     <div class="card">
-      <strong>2. Resultado crudo devuelto por GMAT</strong>
-      <pre id="recv-json">{}</pre>
+      <div class="row" style="justify-content:space-between;">
+        <div class="row" id="presets-row"></div>
+        <div class="row">
+          <label style="flex-direction:row; align-items:center; gap:5px; min-width:auto; color:var(--text);">
+            <input id="groundtrack" type="checkbox" /> Groundtrack
+          </label>
+          <button id="run-btn">🚀 Simular</button>
+        </div>
+      </div>
+
+      <details class="params-box">
+        <summary>Editar parámetros de la órbita</summary>
+        <div class="row" style="margin-bottom:8px;">
+          <label>Nave <input id="name" value="SatLEO" /></label>
+          <label>Coordenadas <select id="coordinate_system"></select></label>
+          <label>Propagador <select id="propagator"></select></label>
+          <label>Estado
+            <select id="state_type">
+              <option value="Cartesian">Cartesian</option>
+              <option value="Keplerian">Keplerian</option>
+            </select>
+          </label>
+          <label>Duración (s) <input id="duration_s" type="number" step="any" value="5828.517" /></label>
+          <label>Época <input id="epoch" value="01 Jan 2026 00:00:00.000" style="min-width:190px" /></label>
+        </div>
+        <div class="row" id="state-inputs"></div>
+      </details>
+    </div>
+
+    <!-- RESUMEN KPIs -->
+    <div id="kpi-strip" class="kpi-grid hidden"></div>
+
+    <!-- EXPLORADOR DE FLUJO -->
+    <div class="card">
+      <div class="toolbar">
+        <div class="pill-group">
+          <button type="button" class="secondary active" id="tab-flow">🔄 Paso a paso</button>
+          <button type="button" class="secondary" id="tab-raw">📄 JSON crudo</button>
+        </div>
+
+        <div class="pill-group" id="flow-filters">
+          <button type="button" class="secondary active" data-filter="all">Todos</button>
+          <button type="button" class="secondary" data-filter="ida">IDA →</button>
+          <button type="button" class="secondary" data-filter="vuelta">← VUELTA</button>
+          <label style="flex-direction:row; align-items:center; gap:5px; min-width:auto; margin-left:4px; cursor:pointer;">
+            <input type="checkbox" id="compact-setfields" checked /> Ocultar set_field
+          </label>
+        </div>
+      </div>
+
+      <div id="view-flow" class="flow-split">
+        <div class="step-list" id="step-list"></div>
+
+        <div class="inspector">
+          <div class="inspector-head">
+            <div class="inspector-meta" id="insp-meta"></div>
+            <div class="inspector-title" id="insp-title">Selecciona un paso</div>
+            <div class="inspector-desc" id="insp-explain"></div>
+          </div>
+
+          <div class="io-block">
+            <div class="io-head out">
+              <span id="insp-out-label">📤 Sale (JSON)</span>
+              <button type="button" class="copy-btn" id="copy-req">Copiar</button>
+            </div>
+            <pre id="insp-req">{}</pre>
+          </div>
+
+          <div class="io-block" style="margin-bottom:0;">
+            <div class="io-head in">
+              <span id="insp-in-label">📥 Vuelve (JSON)</span>
+              <button type="button" class="copy-btn" id="copy-res">Copiar</button>
+            </div>
+            <pre id="insp-res">{}</pre>
+          </div>
+        </div>
+      </div>
+
+      <div id="view-raw" class="grid2 hidden">
+        <div>
+          <strong>Enviado (Web → MCP)</strong>
+          <pre id="sent-json" style="max-height:520px; margin-top:6px;">{}</pre>
+        </div>
+        <div>
+          <strong>Recibido (GMAT → Web)</strong>
+          <pre id="recv-json" style="max-height:520px; margin-top:6px;">{}</pre>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -71,12 +537,23 @@
         ["VX", "VX (km/s)"], ["VY", "VY (km/s)"], ["VZ", "VZ (km/s)"],
       ],
       Keplerian: [
-        ["SMA", "SMA (km)"], ["ECC", "ECC (-)"], ["INC", "INC (deg)"],
+        ["SMA", "SMA (km)"], ["ECC", "ECC"], ["INC", "INC (deg)"],
         ["RAAN", "RAAN (deg)"], ["AOP", "AOP (deg)"], ["TA", "TA (deg)"],
       ],
     };
 
     let catalog = null;
+    let currentSteps = [];
+    let selectedStepId = null;
+    let activeFilter = "all";
+    let replayTimer = null;
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
 
     function renderStateInputs(type, values = {}) {
       const box = document.getElementById("state-inputs");
@@ -103,45 +580,392 @@
       renderStateInputs(preset.state_type, preset.state);
     }
 
-    async function loadCatalog() {
-      const res = await fetch("/api/catalog");
-      catalog = await res.json();
-      if (!res.ok) {
-        document.getElementById("engine-meta").innerHTML = `<span class="err">${catalog.error}</span>`;
-        return;
+    function clearHighlights() {
+      for (const id of ["node-web", "node-backend", "node-mcp", "node-gmat"]) {
+        document.getElementById(id).classList.remove("active-ida", "active-vuelta", "active-gmat");
       }
-      const eng = catalog.engine;
-      document.getElementById("engine-meta").innerHTML =
-        `<span class="ok">● Conectado</span> — NASA GMAT <b>${eng.version}</b> (${eng.build_date}) | Perfil: <code>${eng.profile_id}</code> | Sesión: <code>${eng.session_id}</code>`;
-
-      const csSel = document.getElementById("coordinate_system");
-      csSel.innerHTML = catalog.coordinate_systems.map(c => `<option value="${c}">${c}</option>`).join("");
-
-      const propSel = document.getElementById("propagator");
-      propSel.innerHTML = catalog.propagators.map(p => `<option value="${p}">${p}</option>`).join("");
-
-      const presetsRow = document.getElementById("presets-row");
-      presetsRow.innerHTML = "";
-      for (const [id, preset] of Object.entries(catalog.presets)) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "secondary";
-        btn.textContent = preset.label;
-        btn.onclick = () => applyPreset(preset);
-        presetsRow.appendChild(btn);
+      for (const id of ["arr-web-be", "arr-be-web", "arr-be-mcp", "arr-mcp-be", "arr-mcp-gmat", "arr-gmat-mcp"]) {
+        document.getElementById(id).classList.remove("lit-ida", "lit-vuelta");
       }
-      applyPreset(catalog.presets.leo_circular);
     }
 
-    document.getElementById("state_type").addEventListener("change", (e) => {
-      renderStateInputs(e.target.value, {});
+    function highlightHop(step) {
+      clearHighlights();
+      if (!step) return;
+      if (step.kind === "http_request") {
+        document.getElementById("node-web").classList.add("active-ida");
+        document.getElementById("arr-web-be").classList.add("lit-ida");
+        document.getElementById("node-backend").classList.add("active-ida");
+      } else if (step.kind === "http_response") {
+        document.getElementById("node-backend").classList.add("active-vuelta");
+        document.getElementById("arr-be-web").classList.add("lit-vuelta");
+        document.getElementById("node-web").classList.add("active-vuelta");
+      } else if (step.phase === "execute") {
+        document.getElementById("node-mcp").classList.add("active-gmat");
+        document.getElementById("arr-mcp-gmat").classList.add("lit-ida");
+        document.getElementById("node-gmat").classList.add("active-gmat");
+      } else if (step.direction === "ida") {
+        document.getElementById("node-backend").classList.add("active-ida");
+        document.getElementById("arr-be-mcp").classList.add("lit-ida");
+        document.getElementById("node-mcp").classList.add("active-ida");
+        document.getElementById("arr-mcp-gmat").classList.add("lit-ida");
+        document.getElementById("node-gmat").classList.add("active-ida");
+      } else {
+        document.getElementById("node-gmat").classList.add("active-vuelta");
+        document.getElementById("arr-gmat-mcp").classList.add("lit-vuelta");
+        document.getElementById("node-mcp").classList.add("active-vuelta");
+        document.getElementById("arr-mcp-be").classList.add("lit-vuelta");
+        document.getElementById("node-backend").classList.add("active-vuelta");
+      }
+    }
+
+    function getShortExplanation(tool, args) {
+      const map = {
+        create_session: "MCP abre una sesión con el motor C++ de NASA GMAT.",
+        list_classes: "GMAT devuelve los propagadores disponibles vía MCP.",
+        list_objects: "GMAT devuelve objetos cargados (planetas o coordenadas).",
+        reset_session: "Limpia la memoria de GMAT antes de una nueva órbita.",
+        create_object: "Crea un objeto en la API C++ de GMAT sin archivo .script.",
+        set_field: "Fija un campo del objeto en GMAT usando JSON.",
+        append_command: "Añade la orden Propagate a la misión en GMAT.",
+        validate_mission: "GMAT comprueba que la misión es válida.",
+        configure_results: "Indica a GMAT qué variables guardar al propagar.",
+        run_mission: "Lanza el cálculo numérico dentro de NASA GMAT.",
+        get_run: "Comprueba si GMAT terminó la propagación.",
+        get_object: args?.view === "runtime"
+          ? "Lee el estado final calculado por GMAT."
+          : "Lee el estado cartesiano inicial configurado en GMAT.",
+        list_datasets: "Lista los datasets generados por GMAT.",
+        query_results: "Descarga las muestras de trayectoria en JSON desde MCP.",
+      };
+      return map[tool] || "Llamada JSON-RPC entre API Backend y MCP.";
+    }
+
+    function buildCatalogFlowSteps(cat) {
+      const steps = [{
+        id: "cat-http-req",
+        section: "ida",
+        direction: "ida",
+        kind: "http_request",
+        layers: ["web", "backend"],
+        routeLabel: "Web → API",
+        protocol: "HTTP GET (API)",
+        tool: "GET /api/catalog",
+        summary: "Pide catálogo inicial de GMAT",
+        explain: "Al abrir la web, pide por HTTP a la API los propagadores y sistemas de coordenadas.",
+        elapsed_ms: null,
+        request: { method: "GET", url: "/api/catalog" },
+        response: { engine: cat.engine, propagators: cat.propagators, coordinate_systems: cat.coordinate_systems },
+      }];
+
+      for (const c of (cat.catalog_trace || [])) {
+        steps.push({
+          id: `cat-mcp-${c.seq}`,
+          section: c.direction === "ida" ? "ida" : "vuelta",
+          direction: c.direction,
+          phase: c.phase,
+          kind: "mcp_call",
+          layers: ["backend", "mcp", "gmat"],
+          routeLabel: c.direction === "ida" ? "API → MCP → GMAT" : "GMAT → MCP → API",
+          protocol: "MCP (JSON-RPC)",
+          tool: c.tool,
+          summary: c.summary,
+          explain: getShortExplanation(c.tool, c.arguments),
+          elapsed_ms: c.elapsed_ms,
+          request: { tool: c.tool, arguments: c.arguments },
+          response: c.response,
+        });
+      }
+      return steps;
+    }
+
+    function buildSimulationFlowSteps(payload, data, httpMs) {
+      const steps = [];
+      const fs = data.flow_summary || {};
+
+      steps.push({
+        id: "sim-http-req",
+        section: "ida",
+        direction: "ida",
+        kind: "http_request",
+        layers: ["web", "backend"],
+        routeLabel: "Web → API",
+        protocol: "HTTP POST (JSON)",
+        tool: "POST /api/simulate",
+        summary: `Envía órbita ${payload.name} (${payload.propagator})`,
+        explain: "La web empaqueta el formulario en JSON y lo manda a la API HTTP de web_app.py.",
+        elapsed_ms: null,
+        request: payload,
+        response: { ok: true, resolved_propagator: data.resolved_propagator },
+      });
+
+      for (const c of (data.mcp_calls || [])) {
+        const isExec = c.phase === "execute";
+        const isVuelta = c.direction === "vuelta";
+        steps.push({
+          id: `sim-mcp-${c.seq}`,
+          section: isExec ? "gmat" : (isVuelta ? "vuelta" : "ida"),
+          direction: isExec ? "gmat" : c.direction,
+          phase: c.phase,
+          kind: "mcp_call",
+          layers: ["backend", "mcp", "gmat"],
+          routeLabel: isExec ? "Ejecución GMAT" : (isVuelta ? "GMAT → MCP → API" : "API → MCP → GMAT"),
+          protocol: "MCP (JSON-RPC)",
+          tool: c.tool,
+          summary: c.summary,
+          explain: getShortExplanation(c.tool, c.arguments),
+          elapsed_ms: c.elapsed_ms,
+          request: { tool: c.tool, arguments: c.arguments },
+          response: c.response,
+        });
+      }
+
+      steps.push({
+        id: "sim-http-res",
+        section: "vuelta",
+        direction: "vuelta",
+        kind: "http_response",
+        layers: ["backend", "web"],
+        routeLabel: "API → Web",
+        protocol: "HTTP 200 (JSON)",
+        tool: "Respuesta JSON",
+        summary: `Devuelve ${data.sample_count} muestras + invariantes`,
+        explain: `La API añade invariantes físicos y devuelve el JSON final al navegador (${httpMs} ms totales).`,
+        elapsed_ms: fs.invariants_ms ?? null,
+        request: { invariants: data.invariants, flow_summary: fs },
+        response: {
+          run_id: data.run_id,
+          status: data.status,
+          resolved_propagator: data.resolved_propagator,
+          sample_count: data.sample_count,
+          final_keplerian: data.final_keplerian,
+          invariants: data.invariants,
+        },
+      });
+
+      return steps;
+    }
+
+    function renderStepList() {
+      const container = document.getElementById("step-list");
+      const compactSet = document.getElementById("compact-setfields").checked;
+      container.innerHTML = "";
+
+      const filtered = currentSteps.filter((s) => {
+        if (compactSet && s.tool === "set_field") return false;
+        if (activeFilter === "all") return true;
+        if (activeFilter === "ida") return s.section === "ida" || s.section === "gmat";
+        if (activeFilter === "vuelta") return s.section === "vuelta";
+        if (activeFilter.startsWith("layer:")) return (s.layers || []).includes(activeFilter.slice(6));
+        return true;
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = `<div style="padding:12px;color:var(--muted);font-size:0.82rem;">Sin pasos para este filtro.</div>`;
+        return;
+      }
+
+      let lastSection = null;
+      const headers = {
+        ida: { label: "1. IDA — Web → API → MCP → GMAT", cls: "ida" },
+        gmat: { label: "2. CÁLCULO — NASA GMAT", cls: "gmat" },
+        vuelta: { label: "3. VUELTA — GMAT → MCP → API → Web", cls: "vuelta" },
+      };
+
+      filtered.forEach((step, idx) => {
+        if (step.section !== lastSection) {
+          lastSection = step.section;
+          const h = headers[step.section] || headers.ida;
+          const div = document.createElement("div");
+          div.className = `phase-divider ${h.cls}`;
+          div.textContent = h.label;
+          container.appendChild(div);
+        }
+
+        const item = document.createElement("div");
+        const dirClass = step.section === "gmat" ? "dir-gmat" : (step.direction === "vuelta" ? "dir-vuelta" : "dir-ida");
+        const routeClass = step.section === "gmat" ? "route-gmat" : (step.direction === "vuelta" ? "route-vuelta" : "route-ida");
+        item.className = `step-item ${dirClass}` + (step.id === selectedStepId ? " selected" : "");
+        item.dataset.stepId = step.id;
+        item.innerHTML = `
+          <div class="step-top">
+            <span class="step-route ${routeClass}">${esc(step.routeLabel)}</span>
+            <span class="step-ms">${step.elapsed_ms != null ? `${step.elapsed_ms} ms` : step.protocol}</span>
+          </div>
+          <div class="step-tool">${idx + 1}. ${esc(step.tool)}</div>
+          <div class="step-summary">${esc(step.summary)}</div>
+        `;
+        item.onclick = () => selectStep(step.id);
+        container.appendChild(item);
+      });
+
+      if (!filtered.some((s) => s.id === selectedStepId)) {
+        selectStep(filtered[0].id);
+      }
+    }
+
+    function selectStep(stepId) {
+      selectedStepId = stepId;
+      const step = currentSteps.find((s) => s.id === stepId);
+      for (const el of document.querySelectorAll(".step-item")) {
+        el.classList.toggle("selected", el.dataset.stepId === stepId);
+      }
+      if (!step) return;
+
+      highlightHop(step);
+      document.getElementById("insp-meta").innerHTML = `
+        <span class="tag">${esc(step.routeLabel)}</span>
+        <span class="tag">${esc(step.protocol)}</span>
+        ${step.elapsed_ms != null ? `<span class="tag">${step.elapsed_ms} ms</span>` : ""}
+      `;
+      document.getElementById("insp-title").textContent = step.tool;
+      document.getElementById("insp-explain").textContent = step.explain || "";
+      document.getElementById("insp-req").textContent = JSON.stringify(step.request, null, 2);
+      document.getElementById("insp-res").textContent = JSON.stringify(step.response, null, 2);
+      document.getElementById("narration-text").innerHTML =
+        `<strong>${esc(step.routeLabel)}:</strong> ${esc(step.summary)}`;
+    }
+
+    function renderKpis(data, httpMs) {
+      const strip = document.getElementById("kpi-strip");
+      const fs = data.flow_summary || {};
+      const inv = data.invariants || {};
+      strip.classList.remove("hidden");
+      strip.innerHTML = `
+        <div class="kpi"><div class="kpi-label">Llamadas MCP</div><div class="kpi-value">${fs.ida_calls ?? "?"} ida · ${fs.vuelta_calls ?? "?"} vuelta</div></div>
+        <div class="kpi"><div class="kpi-label">Tiempo total</div><div class="kpi-value">${httpMs} ms <span style="font-size:0.75rem;color:var(--muted)">(GMAT ${data.elapsed_ms} ms)</span></div></div>
+        <div class="kpi"><div class="kpi-label">Muestras</div><div class="kpi-value">${data.sample_count}</div></div>
+        <div class="kpi"><div class="kpi-label">Propagador</div><div class="kpi-value">${esc(data.resolved_propagator)}</div></div>
+        <div class="kpi"><div class="kpi-label">Cierre |Δr|</div><div class="kpi-value">${inv.closure_pos_m != null ? Number(inv.closure_pos_m).toExponential(2) + " m" : "—"}</div></div>
+      `;
+    }
+
+    function updateNodeMetrics(data, httpMs) {
+      const fs = data.flow_summary || {};
+      document.getElementById("metric-web").textContent = `1 POST · ${httpMs} ms`;
+      document.getElementById("metric-backend").textContent = `${fs.total_mcp_calls ?? 0} llamadas MCP`;
+      document.getElementById("metric-mcp").textContent = `${fs.ida_calls ?? 0} ida / ${fs.vuelta_calls ?? 0} vuelta`;
+      document.getElementById("metric-gmat").textContent = `${data.resolved_propagator} · ${data.sample_count} pts`;
+    }
+
+    function startReplayAnimation() {
+      if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+      const frames = [
+        { fn: () => { clearHighlights(); node("web","ida"); arr("web-be","ida"); node("backend","ida"); }, text: "1/6 IDA · Web → API (JSON por HTTP POST)" },
+        { fn: () => { clearHighlights(); node("backend","ida"); arr("be-mcp","ida"); node("mcp","ida"); }, text: "2/6 IDA · API → MCP (JSON-RPC por stdio)" },
+        { fn: () => { clearHighlights(); node("mcp","ida"); arr("mcp-gmat","ida"); node("gmat","gmat"); }, text: "3/6 CÁLCULO · MCP → NASA GMAT (API C++ en memoria)" },
+        { fn: () => { clearHighlights(); node("gmat","vuelta"); arr("gmat-mcp","vuelta"); node("mcp","vuelta"); }, text: "4/6 VUELTA · NASA GMAT → MCP (estado final + dataset)" },
+        { fn: () => { clearHighlights(); node("mcp","vuelta"); arr("mcp-be","vuelta"); node("backend","vuelta"); }, text: "5/6 VUELTA · MCP → API (JSON con resultados)" },
+        { fn: () => { clearHighlights(); node("backend","vuelta"); arr("be-web","vuelta"); node("web","vuelta"); }, text: "6/6 VUELTA · API → Web (HTTP 200 JSON + invariantes)" },
+      ];
+      let i = 0;
+      const tick = () => {
+        if (i >= frames.length) { clearInterval(replayTimer); replayTimer = null; return; }
+        frames[i].fn();
+        document.getElementById("narration-text").innerHTML = `<strong>${esc(frames[i].text)}</strong>`;
+        i++;
+      };
+      tick();
+      replayTimer = setInterval(tick, 1400);
+    }
+
+    function node(name, mode) { document.getElementById(`node-${name}`).classList.add(`active-${mode}`); }
+    function arr(name, mode) { document.getElementById(`arr-${name}`).classList.add(`lit-${mode}`); }
+
+    async function loadCatalog() {
+      try {
+        const res = await fetch("/api/catalog");
+        catalog = await res.json();
+        if (!res.ok) {
+          document.getElementById("engine-meta").innerHTML = `<span class="err">${esc(catalog.error)}</span>`;
+          return;
+        }
+        const eng = catalog.engine;
+        document.getElementById("engine-meta").innerHTML =
+          `<span class="ok">● Conectado</span> · GMAT <b>${esc(eng.version)}</b>`;
+        document.getElementById("metric-mcp").textContent = `Sesión ${eng.session_id.slice(0, 8)}…`;
+        document.getElementById("metric-gmat").textContent = `GMAT ${eng.version}`;
+
+        document.getElementById("coordinate_system").innerHTML =
+          catalog.coordinate_systems.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+        document.getElementById("propagator").innerHTML =
+          catalog.propagators.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+
+        const presetsRow = document.getElementById("presets-row");
+        presetsRow.innerHTML = "";
+        for (const [, preset] of Object.entries(catalog.presets)) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "secondary";
+          btn.textContent = preset.name;
+          btn.title = preset.label;
+          btn.onclick = () => applyPreset(preset);
+          presetsRow.appendChild(btn);
+        }
+        applyPreset(catalog.presets.leo_circular);
+
+        currentSteps = buildCatalogFlowSteps(catalog);
+        selectedStepId = currentSteps[0]?.id ?? null;
+        renderStepList();
+      } catch (err) {
+        document.getElementById("engine-meta").innerHTML = `<span class="err">Sin conexión</span>`;
+      }
+    }
+
+    document.getElementById("state_type").addEventListener("change", (e) => renderStateInputs(e.target.value, {}));
+
+    document.getElementById("tab-flow").addEventListener("click", () => {
+      document.getElementById("tab-flow").classList.add("active");
+      document.getElementById("tab-raw").classList.remove("active");
+      document.getElementById("view-flow").classList.remove("hidden");
+      document.getElementById("flow-filters").classList.remove("hidden");
+      document.getElementById("view-raw").classList.add("hidden");
     });
+
+    document.getElementById("tab-raw").addEventListener("click", () => {
+      document.getElementById("tab-raw").classList.add("active");
+      document.getElementById("tab-flow").classList.remove("active");
+      document.getElementById("view-raw").classList.remove("hidden");
+      document.getElementById("view-flow").classList.add("hidden");
+      document.getElementById("flow-filters").classList.add("hidden");
+    });
+
+    for (const btn of document.querySelectorAll("#flow-filters button[data-filter]")) {
+      btn.addEventListener("click", () => {
+        activeFilter = btn.dataset.filter;
+        for (const b of document.querySelectorAll("#flow-filters button[data-filter]")) {
+          b.classList.toggle("active", b === btn);
+        }
+        renderStepList();
+      });
+    }
+
+    document.getElementById("compact-setfields").addEventListener("change", renderStepList);
+
+    for (const nodeEl of document.querySelectorAll(".node[data-layer]")) {
+      nodeEl.addEventListener("click", () => {
+        activeFilter = `layer:${nodeEl.dataset.layer}`;
+        for (const b of document.querySelectorAll("#flow-filters button[data-filter]")) {
+          b.classList.remove("active");
+        }
+        renderStepList();
+      });
+    }
+
+    document.getElementById("replay-btn").addEventListener("click", startReplayAnimation);
+    document.getElementById("copy-req").addEventListener("click", () => navigator.clipboard?.writeText(document.getElementById("insp-req").textContent));
+    document.getElementById("copy-res").addEventListener("click", () => navigator.clipboard?.writeText(document.getElementById("insp-res").textContent));
 
     document.getElementById("run-btn").addEventListener("click", async () => {
       const btn = document.getElementById("run-btn");
       const status = document.getElementById("status-msg");
+      if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
       btn.disabled = true;
-      status.textContent = "Ejecutando en GMAT vía MCP...";
+      status.innerHTML = `<span style="color:var(--ida);">⏳ Simulando...</span>`;
+
+      clearHighlights();
+      node("web","ida"); arr("web-be","ida"); node("backend","ida"); arr("be-mcp","ida"); node("mcp","ida"); arr("mcp-gmat","ida"); node("gmat","gmat");
+      document.getElementById("narration-text").innerHTML = `<strong>En curso:</strong> Web → API → MCP → NASA GMAT`;
 
       const state = {};
       for (const inp of document.querySelectorAll("#state-inputs input")) {
@@ -158,6 +982,7 @@
         collect_groundtrack: document.getElementById("groundtrack").checked,
       };
 
+      const t0 = performance.now();
       try {
         const res = await fetch("/api/simulate", {
           method: "POST",
@@ -165,21 +990,33 @@
           body: JSON.stringify(payload),
         });
         const data = await res.json();
+        const httpMs = Math.round(performance.now() - t0);
+
         if (!res.ok) {
-          status.innerHTML = `<span class="err">Error: ${data.error}</span>`;
+          clearHighlights();
+          status.innerHTML = `<span class="err">Error: ${esc(data.error)}</span>`;
           document.getElementById("recv-json").textContent = JSON.stringify(data, null, 2);
         } else {
-          status.innerHTML = `<span class="ok">OK (${data.elapsed_ms} ms, ${data.sample_count} muestras)</span>`;
-          document.getElementById("sent-json").textContent = JSON.stringify(
-            { gui_request: payload, mcp_calls: data.mcp_calls },
-            null,
-            2
-          );
+          status.innerHTML = `<span class="ok">✔ ${data.sample_count} muestras (${httpMs} ms)</span>`;
+          document.getElementById("replay-btn").disabled = false;
+          updateNodeMetrics(data, httpMs);
+          renderKpis(data, httpMs);
+
+          document.getElementById("sent-json").textContent = JSON.stringify({ gui_request: payload, mcp_calls: data.mcp_calls }, null, 2);
           const { mcp_calls, ...gmatOutput } = data;
           document.getElementById("recv-json").textContent = JSON.stringify(gmatOutput, null, 2);
+
+          activeFilter = "all";
+          for (const b of document.querySelectorAll("#flow-filters button[data-filter]")) {
+            b.classList.toggle("active", b.dataset.filter === "all");
+          }
+          currentSteps = buildSimulationFlowSteps(payload, data, httpMs);
+          selectedStepId = currentSteps[0]?.id ?? null;
+          renderStepList();
         }
       } catch (err) {
-        status.innerHTML = `<span class="err">Error de red: ${err}</span>`;
+        clearHighlights();
+        status.innerHTML = `<span class="err">Error de red</span>`;
       } finally {
         btn.disabled = false;
       }
