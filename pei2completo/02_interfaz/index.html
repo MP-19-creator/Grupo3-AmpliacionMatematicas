@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PEI2 — Simulador GMAT</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; color: #1f2937; }
+    h1 { margin-bottom: 4px; }
+    p.sub { color: #6b7280; margin-top: 0; }
+    nav { display: flex; gap: 8px; border-bottom: 1px solid #e5e7eb; margin: 16px 0 20px; padding-bottom: 8px; }
+    nav span { padding: 6px 12px; border-radius: 6px; font-size: 14px; }
+    nav .active { background: #1d4ed8; color: #fff; font-weight: 600; }
+    nav .future { color: #9ca3af; background: #f3f4f6; }
+    form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; background: #f9fafb; padding: 16px; border: 1px solid #e5e7eb; border-radius: 8px; }
+    label { display: flex; flex-direction: column; font-size: 13px; font-weight: 600; gap: 4px; }
+    input, select { padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
+    button { grid-column: 1 / -1; padding: 10px 16px; background: #1d4ed8; color: #fff; border: none; border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    button:disabled { background: #93c5fd; cursor: wait; }
+    .box { margin-top: 20px; padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; }
+    .ok { border-left: 4px solid #16a34a; background: #f0fdf4; }
+    .err { border-left: 4px solid #dc2626; background: #fef2f2; }
+    pre { background: #111827; color: #e5e7eb; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: right; white-space: nowrap; }
+    th { background: #f3f4f6; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>PEI2 — Simulador GMAT (vía MCP-GMAT)</h1>
+  <p class="sub">Genera un <code>.script</code>, valídalo y ejecútalo en NASA GMAT mediante <code>MCP-GMAT</code>.</p>
+
+  <nav>
+    <span class="active">Simulación</span>
+    <span class="future" title="Se añadirá en la fase 04">Esfuerzo computacional (próximamente)</span>
+  </nav>
+
+  <form id="sim-form">
+    <label>SMA (km) <input name="sma" type="number" step="any" value="7191.9388" required></label>
+    <label>ECC <input name="ecc" type="number" step="any" value="0.0245" required></label>
+    <label>INC (deg) <input name="inc" type="number" step="any" value="12.85" required></label>
+    <label>RAAN (deg) <input name="raan" type="number" step="any" value="306.61" required></label>
+    <label>AOP (deg) <input name="aop" type="number" step="any" value="314.19" required></label>
+    <label>TA (deg) <input name="ta" type="number" step="any" value="99.89" required></label>
+    <label>Propagador
+      <select name="propagator">
+        <option value="GBS">GBS (Plugin DLL)</option>
+        <option value="RungeKutta89">RungeKutta89</option>
+        <option value="PrinceDormand78">PrinceDormand78</option>
+        <option value="PrinceDormand45">PrinceDormand45</option>
+        <option value="RungeKutta68">RungeKutta68</option>
+        <option value="AdamsBashforthMoulton">AdamsBashforthMoulton</option>
+      </select>
+    </label>
+    <label>Duración (s) <input name="duration_sec" type="number" step="any" value="12000" required></label>
+    <button id="run-btn" type="submit">Crear y ejecutar simulación</button>
+  </form>
+
+  <div id="status" class="box hidden"></div>
+
+  <div id="results" class="hidden">
+    <div class="box">
+      <h3>Script generado</h3>
+      <pre id="script-out"></pre>
+    </div>
+
+    <div class="box">
+      <h3>Resultado de la órbita (muestra)</h3>
+      <div class="table-wrap"><table id="report-table"></table></div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById("sim-form");
+    const btn = document.getElementById("run-btn");
+    const statusBox = document.getElementById("status");
+    const resultsBox = document.getElementById("results");
+    const scriptOut = document.getElementById("script-out");
+    const reportTable = document.getElementById("report-table");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      btn.textContent = "Ejecutando en GMAT...";
+      statusBox.className = "box";
+      statusBox.textContent = "Generando script, validando y ejecutando en MCP-GMAT...";
+      resultsBox.classList.add("hidden");
+
+      const payload = Object.fromEntries(new FormData(form).entries());
+
+      try {
+        const res = await fetch("/api/simulate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+
+        if (data.script_content) {
+          scriptOut.textContent = data.script_content;
+          resultsBox.classList.remove("hidden");
+        }
+
+        if (!data.ok) {
+          statusBox.className = "box err";
+          statusBox.textContent = "Error: " + (data.error || "Fallo al ejecutar GMAT.");
+          reportTable.innerHTML = "";
+          return;
+        }
+
+        statusBox.className = "box ok";
+        statusBox.textContent =
+          `Simulación completada en ${data.elapsed_sec} s ` +
+          `(perfil ${data.profile}, ${data.report.total_rows} puntos calculados).`;
+
+        renderTable(data.report.columns, data.report.rows);
+      } catch (err) {
+        statusBox.className = "box err";
+        statusBox.textContent = "Error de conexión con el servidor local: " + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Crear y ejecutar simulación";
+      }
+    });
+
+    function renderTable(columns, rows) {
+      if (!columns || !columns.length) {
+        reportTable.innerHTML = "";
+        return;
+      }
+      const head = "<tr>" + columns.map(c => `<th>${c.replace(/^Sat\.(EarthMJ2000Eq\.|Earth\.)?/, "")}</th>`).join("") + "</tr>";
+      const body = rows.map(r =>
+        "<tr>" + columns.map(c => {
+          const v = r[c];
+          return `<td>${typeof v === "number" ? v.toFixed(4) : v}</td>`;
+        }).join("") + "</tr>"
+      ).join("");
+      reportTable.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+    }
+  </script>
+</body>
+</html>
