@@ -1,0 +1,290 @@
+%General Mission Analysis Tool(GMAT) Script
+%Porkchop Tierra-Jupiter (mision Europa) v3 - malla refinada
+%Salida: 01/02/2031 a 02/04/2031, paso 2 d (31 columnas)
+%Llegada: 01/01/2033 a 01/01/2034, paso 5 d (74 filas). La malla es rectangular en fechas de salida y
+%llegada (no en TOF): TOF = llegada - salida se calcula en cada celda.
+%Fechas en UTCModJulian de GMAT: 32898.5 = 01/02/2031, 33598.5 = 01/01/2033, 33963.5 = 01/01/2034
+%Cada columna se resuelve con dos ramas: A (llegada creciente) y B (llegada decreciente). Cada celda parte de
+%la solucion de la celda anterior de su columna, y la primera celda de cada columna parte de la primera de la
+%columna anterior (continuacion). Cada rama deja de intentarlo tras 2 fallos seguidos (cresta de ~180 grados):
+%la zona de mas alla la cubre la otra rama. En post-proceso: para cada celda, la solucion convergida
+%(miss < 20 km) y prograda de menor dV.
+%Tolerancias, perturbacion, MaxStep e iteraciones iguales a la v2.
+%Tiempo estimado: ~1,5-2,5 h (2294 celdas)
+
+%----------------------------------------
+%---------- Spacecraft
+%----------------------------------------
+
+Create Spacecraft Sonda;
+Sonda.DateFormat = UTCModJulian;
+Sonda.Epoch = '32898.5';
+Sonda.CoordinateSystem = EarthMJ2000Ec;
+Sonda.DisplayStateType = Cartesian;
+Sonda.X = 0;
+Sonda.Y = 0;
+Sonda.Z = 0;
+Sonda.VX = 0;
+Sonda.VY = 0;
+Sonda.VZ = 0;
+Sonda.DryMass = 1000;
+Sonda.Cd = 2.2;
+Sonda.Cr = 1.8;
+Sonda.DragArea = 15;
+Sonda.SRPArea = 1;
+Sonda.SPADDragScaleFactor = 1;
+Sonda.SPADSRPScaleFactor = 1;
+Sonda.AtmosDensityScaleFactor = 1;
+Sonda.ExtendedMassPropertiesModel = 'None';
+Sonda.NAIFId = -10002001;
+Sonda.NAIFIdReferenceFrame = -9002001;
+Sonda.OrbitColor = Red;
+Sonda.TargetColor = Teal;
+Sonda.OrbitErrorCovariance = [ 1e+70 0 0 0 0 0 ; 0 1e+70 0 0 0 0 ; 0 0 1e+70 0 0 0 ; 0 0 0 1e+70 0 0 ; 0 0 0 0 1e+70 0 ; 0 0 0 0 0 1e+70 ];
+Sonda.CdSigma = 1e+70;
+Sonda.CrSigma = 1e+70;
+Sonda.Id = 'SatId';
+Sonda.Attitude = CoordinateSystemFixed;
+Sonda.SPADSRPInterpolationMethod = Bilinear;
+Sonda.SPADSRPScaleFactorSigma = 1e+70;
+Sonda.SPADDragInterpolationMethod = Bilinear;
+Sonda.SPADDragScaleFactorSigma = 1e+70;
+Sonda.AtmosDensityScaleFactorSigma = 1e+70;
+Sonda.ModelFile = 'aura.3ds';
+Sonda.ModelOffsetX = 0;
+Sonda.ModelOffsetY = 0;
+Sonda.ModelOffsetZ = 0;
+Sonda.ModelRotationX = 0;
+Sonda.ModelRotationY = 0;
+Sonda.ModelRotationZ = 0;
+Sonda.ModelScale = 1;
+Sonda.AttitudeDisplayStateType = 'Quaternion';
+Sonda.AttitudeRateDisplayStateType = 'AngularVelocity';
+Sonda.AttitudeCoordinateSystem = EarthMJ2000Eq;
+Sonda.EulerAngleSequence = '321';
+
+
+%----------------------------------------
+%---------- ForceModels / Propagators
+%----------------------------------------
+%Solo el Sol como masa puntual: coherente con las conicas acopladas
+%(y evita la singularidad de salir del centro de la Tierra / llegar al centro de Jupiter)
+
+Create ForceModel PropPk_ForceModel;
+PropPk_ForceModel.CentralBody = Sun;
+PropPk_ForceModel.PointMasses = {Sun};
+PropPk_ForceModel.Drag = None;
+PropPk_ForceModel.SRP = Off;
+PropPk_ForceModel.RelativisticCorrection = Off;
+PropPk_ForceModel.ErrorControl = RSSStep;
+
+%----------------------------------------
+%---------- Propagators
+%----------------------------------------
+
+Create Propagator PropPk;
+PropPk.FM = PropPk_ForceModel;
+PropPk.Type = RungeKutta89;
+PropPk.InitialStepSize = 600;
+PropPk.Accuracy = 1e-12;
+PropPk.MinStep = 0.001;
+PropPk.MaxStep = 86400;
+PropPk.MaxStepAttempts = 50;
+PropPk.StopIfAccuracyIsViolated = true;
+
+%----------------------------------------
+%---------- Burns
+%----------------------------------------
+
+Create ImpulsiveBurn TJI;
+TJI.CoordinateSystem = EarthMJ2000Ec;
+TJI.Element1 = 0;
+TJI.Element2 = 0;
+TJI.Element3 = 0;
+TJI.DecrementMass = false;
+TJI.Isp = 300;
+TJI.GravitationalAccel = 9.81;
+
+%----------------------------------------
+%---------- Coordinate Systems
+%----------------------------------------
+
+Create CoordinateSystem SunEc;
+SunEc.Origin = Sun;
+SunEc.Axes = MJ2000Ec;
+
+Create CoordinateSystem JupiterEc;
+JupiterEc.Origin = Jupiter;
+JupiterEc.Axes = MJ2000Ec;
+
+%----------------------------------------
+%---------- Solvers
+%----------------------------------------
+
+Create DifferentialCorrector DC;
+DC.ShowProgress = false;
+DC.ReportStyle = Normal;
+DC.ReportFile = 'DC_Jupiter_v3.data';
+DC.MaximumIterations = 15;
+DC.DerivativeMethod = ForwardDifference;
+DC.Algorithm = NewtonRaphson;
+
+%----------------------------------------
+%---------- Subscribers
+%----------------------------------------
+
+Create ReportFile R;
+R.SolverIterations = Current;
+R.UpperLeft = [ 0 0 ];
+R.Size = [ 0 0 ];
+R.RelativeZOrder = 0;
+R.Maximized = false;
+R.Filename = 'porkchop_jupiter_raw_v3.txt';
+R.Precision = 12;
+R.WriteHeaders = true;
+R.LeftJustify = On;
+R.ZeroFill = Off;
+R.FixedWidth = true;
+R.Delimiter = ' ';
+R.ColumnWidth = 23;
+R.WriteReport = true;
+R.AppendToExistingFile = false;
+
+%----------------------------------------
+%---------- Variables
+%----------------------------------------
+Create Variable i j TOF t0 tA rama miss inc dvx dvy dvz;
+Create Variable vax vay vaz ax ay az bx by bz fallos;
+i = 0;
+j = 0;
+TOF = 0;
+t0 = 0;
+tA = 0;
+rama = 0;
+miss = 0;
+inc = 0;
+dvx = 0;
+dvy = 0;
+dvz = 0;
+vax = 0;
+vay = 0;
+vaz = 0;
+% Semillas de la primera columna (malla v2): rama A ~ salida 01/02/31, llegada 01/01/33 (TOF 700 d)
+ax = -3.05006;
+ay = -8.87031;
+az = -5.03865;
+% rama B ~ salida 01/02/31, llegada 01/01/34 (TOF 1065 d)
+bx = -0.80350;
+by = -11.44055;
+bz = 1.30258;
+fallos = 0;
+
+
+%----------------------------------------
+%---------- Mission Sequence
+%----------------------------------------
+
+BeginMissionSequence;
+
+For 'Bucle fechas de salida' i = 0:2:60;
+   'Fecha de salida' t0 = 32898.5 + i;
+
+   % ---------------- Rama A: llegada creciente (01/01/2033 -> 01/01/2034)
+   'A rama' rama = 1;
+   'A semilla X' dvx = ax;
+   'A semilla Y' dvy = ay;
+   'A semilla Z' dvz = az;
+   'A reinicia fallos' fallos = 0;
+   For 'A Bucle llegada' j = 0:5:365;
+      If 'A si la rama sigue viva' fallos < 2
+         'A fecha de llegada' tA = 33598.5 + j;
+         'A TOF' TOF = tA - t0;
+         'A epoch' Sonda.UTCModJulian = t0;
+         'A X0' Sonda.EarthMJ2000Ec.X = 0;
+         'A Y0' Sonda.EarthMJ2000Ec.Y = 0;
+         'A Z0' Sonda.EarthMJ2000Ec.Z = 0;
+         'A VX0' Sonda.EarthMJ2000Ec.VX = 0;
+         'A VY0' Sonda.EarthMJ2000Ec.VY = 0;
+         'A VZ0' Sonda.EarthMJ2000Ec.VZ = 0;
+         Target 'A Lambert por disparo' DC {SolveMode = Solve, ExitMode = DiscardAndContinue, ShowProgressWindow = false};
+            Vary 'A vinf X' DC(TJI.Element1 = dvx, {Perturbation = 1e-5, Lower = -50, Upper = 50, MaxStep = 0.5, AdditiveScaleFactor = 0.0, MultiplicativeScaleFactor = 1.0});
+            Vary 'A vinf Y' DC(TJI.Element2 = dvy, {Perturbation = 1e-5, Lower = -50, Upper = 50, MaxStep = 0.5, AdditiveScaleFactor = 0.0, MultiplicativeScaleFactor = 1.0});
+            Vary 'A vinf Z' DC(TJI.Element3 = dvz, {Perturbation = 1e-5, Lower = -50, Upper = 50, MaxStep = 0.5, AdditiveScaleFactor = 0.0, MultiplicativeScaleFactor = 1.0});
+            Maneuver 'A Impulso TJI' TJI(Sonda);
+            'A inclinacion' inc = Sonda.SunEc.INC;
+            Propagate 'A Crucero' PropPk(Sonda) {Sonda.ElapsedDays = TOF};
+            'A miss' miss = Sonda.Jupiter.RMAG;
+            'A vinf llegada X' vax = Sonda.JupiterEc.VX;
+            'A vinf llegada Y' vay = Sonda.JupiterEc.VY;
+            'A vinf llegada Z' vaz = Sonda.JupiterEc.VZ;
+            Achieve 'A llegada X' DC(Sonda.JupiterEc.X = 0, {Tolerance = 10});
+            Achieve 'A llegada Y' DC(Sonda.JupiterEc.Y = 0, {Tolerance = 10});
+            Achieve 'A llegada Z' DC(Sonda.JupiterEc.Z = 0, {Tolerance = 10});
+         EndTarget;
+         Report 'A escribe celda' R t0 tA TOF rama TJI.Element1 TJI.Element2 TJI.Element3 vax vay vaz miss inc;
+         If 'A si converge' miss < 20
+            'A semilla sig X' dvx = TJI.Element1;
+            'A semilla sig Y' dvy = TJI.Element2;
+            'A semilla sig Z' dvz = TJI.Element3;
+            If 'A primera celda de la columna' j == 0
+               'A guarda semilla columna X' ax = dvx;
+               'A guarda semilla columna Y' ay = dvy;
+               'A guarda semilla columna Z' az = dvz;
+            EndIf;
+            'A fallos a cero' fallos = 0;
+         Else
+            'A suma fallo' fallos = fallos + 1;
+         EndIf;
+      EndIf;
+   EndFor;
+
+   % ---------------- Rama B: llegada decreciente (01/01/2034 -> 01/01/2033)
+   'B rama' rama = 2;
+   'B semilla X' dvx = bx;
+   'B semilla Y' dvy = by;
+   'B semilla Z' dvz = bz;
+   'B reinicia fallos' fallos = 0;
+   For 'B Bucle llegada' j = 365:-5:0;
+      If 'B si la rama sigue viva' fallos < 2
+         'B fecha de llegada' tA = 33598.5 + j;
+         'B TOF' TOF = tA - t0;
+         'B epoch' Sonda.UTCModJulian = t0;
+         'B X0' Sonda.EarthMJ2000Ec.X = 0;
+         'B Y0' Sonda.EarthMJ2000Ec.Y = 0;
+         'B Z0' Sonda.EarthMJ2000Ec.Z = 0;
+         'B VX0' Sonda.EarthMJ2000Ec.VX = 0;
+         'B VY0' Sonda.EarthMJ2000Ec.VY = 0;
+         'B VZ0' Sonda.EarthMJ2000Ec.VZ = 0;
+         Target 'B Lambert por disparo' DC {SolveMode = Solve, ExitMode = DiscardAndContinue, ShowProgressWindow = false};
+            Vary 'B vinf X' DC(TJI.Element1 = dvx, {Perturbation = 1e-5, Lower = -50, Upper = 50, MaxStep = 0.5, AdditiveScaleFactor = 0.0, MultiplicativeScaleFactor = 1.0});
+            Vary 'B vinf Y' DC(TJI.Element2 = dvy, {Perturbation = 1e-5, Lower = -50, Upper = 50, MaxStep = 0.5, AdditiveScaleFactor = 0.0, MultiplicativeScaleFactor = 1.0});
+            Vary 'B vinf Z' DC(TJI.Element3 = dvz, {Perturbation = 1e-5, Lower = -50, Upper = 50, MaxStep = 0.5, AdditiveScaleFactor = 0.0, MultiplicativeScaleFactor = 1.0});
+            Maneuver 'B Impulso TJI' TJI(Sonda);
+            'B inclinacion' inc = Sonda.SunEc.INC;
+            Propagate 'B Crucero' PropPk(Sonda) {Sonda.ElapsedDays = TOF};
+            'B miss' miss = Sonda.Jupiter.RMAG;
+            'B vinf llegada X' vax = Sonda.JupiterEc.VX;
+            'B vinf llegada Y' vay = Sonda.JupiterEc.VY;
+            'B vinf llegada Z' vaz = Sonda.JupiterEc.VZ;
+            Achieve 'B llegada X' DC(Sonda.JupiterEc.X = 0, {Tolerance = 10});
+            Achieve 'B llegada Y' DC(Sonda.JupiterEc.Y = 0, {Tolerance = 10});
+            Achieve 'B llegada Z' DC(Sonda.JupiterEc.Z = 0, {Tolerance = 10});
+         EndTarget;
+         Report 'B escribe celda' R t0 tA TOF rama TJI.Element1 TJI.Element2 TJI.Element3 vax vay vaz miss inc;
+         If 'B si converge' miss < 20
+            'B semilla sig X' dvx = TJI.Element1;
+            'B semilla sig Y' dvy = TJI.Element2;
+            'B semilla sig Z' dvz = TJI.Element3;
+            If 'B primera celda de la columna' j == 365
+               'B guarda semilla columna X' bx = dvx;
+               'B guarda semilla columna Y' by = dvy;
+               'B guarda semilla columna Z' bz = dvz;
+            EndIf;
+            'B fallos a cero' fallos = 0;
+         Else
+            'B suma fallo' fallos = fallos + 1;
+         EndIf;
+      EndIf;
+   EndFor;
+
+EndFor;

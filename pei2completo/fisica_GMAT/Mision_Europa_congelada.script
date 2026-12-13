@@ -1,0 +1,541 @@
+%General Mission Analysis Tool(GMAT) Script
+%Mision Europa - ESCENARIO CONGELADO (a partir de la v23 simplificada)
+%Sin ningun apuntado: todas las maniobras son numeros fijos (los convergidos en la v23) y cada tramo se
+%propaga una duracion fija hasta el instante de la siguiente maniobra. La trayectoria es la misma con
+%cualquier esquema temporal: solo cambian la precision y el coste de integrarla.
+%
+%Secuencia: salida de la Tierra (27/02/2031) -> crucero -> sobrevuelo real de Europa a 100 km (07/05/2033)
+%-> JOI -> subida de perijove -> 9 correcciones en apojove + 9 sobrevuelos simulados (contactos 2 a 10,
+%aplicados como cambios de velocidad en el instante en que la sonda coincide con Europa) -> fin (19/02/2034).
+%
+%Salidas:
+%  trayectoria_europa.txt : estado en cada paso del integrador (epoca y estado respecto a Jupiter, ejes
+%                           MJ2000Eq). El numero de filas da el numero de pasos.
+%  eventos_europa.txt     : salida, cada contacto (distancia a Europa y orbita resultante) y error final
+%                           respecto a la v23 (con RungeKutta89 y la configuracion original, deberia ser pequeno).
+%
+%Para comparar integradores: cambiar solo el bloque ESQUEMA TEMPORAL (seccion Propagators).
+
+%----------------------------------------
+%---------- User-Defined Celestial Bodies
+%----------------------------------------
+
+Create Moon Europa;
+Europa.NAIFId = 502;
+Europa.OrbitSpiceKernelName = {'C:\Users\ruben\Downloads\gmat-win-R2026a\data\planetary_ephem\spk\jup365.bsp'};
+Europa.OrbitColor = Tan;
+Europa.TargetColor = DarkGray;
+Europa.EquatorialRadius = 1560.8;
+Europa.Flattening = 0;
+Europa.Mu = 3202.739;
+Europa.PosVelSource = 'SPICE';
+Europa.CentralBody = 'Jupiter';
+Europa.OrientationEpoch = 21545;
+Europa.SpinAxisRAConstant = 0;
+Europa.SpinAxisRARate = 0;
+Europa.SpinAxisDECConstant = 90;
+Europa.SpinAxisDECRate = 0;
+Europa.RotationConstant = 0;
+Europa.RotationRate = 0;
+Europa.TextureMapFileName = 'GenericCelestialBody.jpg';
+Europa.3DModelFile = '';
+Europa.3DModelOffsetX = 0;
+Europa.3DModelOffsetY = 0;
+Europa.3DModelOffsetZ = 0;
+Europa.3DModelRotationX = 0;
+Europa.3DModelRotationY = 0;
+Europa.3DModelRotationZ = 0;
+Europa.3DModelScale = 10;
+
+Create Moon Io;
+Io.NAIFId = 501;
+Io.OrbitSpiceKernelName = {'C:\Users\ruben\Downloads\gmat-win-R2026a\data\planetary_ephem\spk\jup365.bsp'};
+Io.OrbitColor = Tan;
+Io.TargetColor = DarkGray;
+Io.EquatorialRadius = 1821.5;
+Io.Flattening = 0;
+Io.Mu = 5959.9;
+Io.PosVelSource = 'SPICE';
+Io.CentralBody = 'Jupiter';
+Io.OrientationEpoch = 21545;
+Io.SpinAxisRAConstant = 0;
+Io.SpinAxisRARate = 0;
+Io.SpinAxisDECConstant = 90;
+Io.SpinAxisDECRate = 0;
+Io.RotationConstant = 0;
+Io.RotationRate = 0;
+Io.TextureMapFileName = 'GenericCelestialBody.jpg';
+Io.3DModelFile = '';
+Io.3DModelOffsetX = 0;
+Io.3DModelOffsetY = 0;
+Io.3DModelOffsetZ = 0;
+Io.3DModelRotationX = 0;
+Io.3DModelRotationY = 0;
+Io.3DModelRotationZ = 0;
+Io.3DModelScale = 10;
+
+Create Moon Ganimedes;
+Ganimedes.NAIFId = 503;
+Ganimedes.OrbitSpiceKernelName = {'C:\Users\ruben\Downloads\gmat-win-R2026a\data\planetary_ephem\spk\jup365.bsp'};
+Ganimedes.OrbitColor = Tan;
+Ganimedes.TargetColor = DarkGray;
+Ganimedes.EquatorialRadius = 2631.2;
+Ganimedes.Flattening = 0;
+Ganimedes.Mu = 9887.799999999999;
+Ganimedes.PosVelSource = 'SPICE';
+Ganimedes.CentralBody = 'Jupiter';
+Ganimedes.OrientationEpoch = 21545;
+Ganimedes.SpinAxisRAConstant = 0;
+Ganimedes.SpinAxisRARate = 0;
+Ganimedes.SpinAxisDECConstant = 90;
+Ganimedes.SpinAxisDECRate = 0;
+Ganimedes.RotationConstant = 0;
+Ganimedes.RotationRate = 0;
+Ganimedes.TextureMapFileName = 'GenericCelestialBody.jpg';
+Ganimedes.3DModelFile = '';
+Ganimedes.3DModelOffsetX = 0;
+Ganimedes.3DModelOffsetY = 0;
+Ganimedes.3DModelOffsetZ = 0;
+Ganimedes.3DModelRotationX = 0;
+Ganimedes.3DModelRotationY = 0;
+Ganimedes.3DModelRotationZ = 0;
+Ganimedes.3DModelScale = 10;
+
+Create Moon Calisto;
+Calisto.NAIFId = 504;
+Calisto.OrbitSpiceKernelName = {'C:\Users\ruben\Downloads\gmat-win-R2026a\data\planetary_ephem\spk\jup365.bsp'};
+Calisto.OrbitColor = Tan;
+Calisto.TargetColor = DarkGray;
+Calisto.EquatorialRadius = 2410.3;
+Calisto.Flattening = 0;
+Calisto.Mu = 7179.3;
+Calisto.PosVelSource = 'SPICE';
+Calisto.CentralBody = 'Jupiter';
+Calisto.OrientationEpoch = 21545;
+Calisto.SpinAxisRAConstant = 0;
+Calisto.SpinAxisRARate = 0;
+Calisto.SpinAxisDECConstant = 90;
+Calisto.SpinAxisDECRate = 0;
+Calisto.RotationConstant = 0;
+Calisto.RotationRate = 0;
+Calisto.TextureMapFileName = 'GenericCelestialBody.jpg';
+Calisto.3DModelFile = '';
+Calisto.3DModelOffsetX = 0;
+Calisto.3DModelOffsetY = 0;
+Calisto.3DModelOffsetZ = 0;
+Calisto.3DModelRotationX = 0;
+Calisto.3DModelRotationY = 0;
+Calisto.3DModelRotationZ = 0;
+Calisto.3DModelScale = 10;
+
+%----------------------------------------
+%---------- Spacecraft
+%----------------------------------------
+
+Create Spacecraft Sonda;
+Sonda.DateFormat = UTCModJulian;
+Sonda.Epoch = '32924.5';
+Sonda.CoordinateSystem = EarthMJ2000Ec;
+Sonda.DisplayStateType = Cartesian;
+Sonda.X = 1;   % 1 km del centro de la Tierra: evita RMAG = 0 en conversiones internas de GMAT (la Tierra no esta en el modelo de fuerzas)
+Sonda.Y = 0;
+Sonda.Z = 0;
+Sonda.VX = 1e-6;   % 1 mm/s: evita VMAG = 0 en conversiones internas de GMAT (despreciable)
+Sonda.VY = 0;
+Sonda.VZ = 0;
+Sonda.DryMass = 1000;
+
+%Copia de la sonda solo para el apuntado grueso (T1): asi no hay que reiniciar el estado de Sonda
+Create Spacecraft SondaAux;
+SondaAux.DateFormat = UTCModJulian;
+SondaAux.Epoch = '32924.5';
+SondaAux.CoordinateSystem = EarthMJ2000Ec;
+SondaAux.DisplayStateType = Cartesian;
+SondaAux.X = 1;   % 1 km del centro de la Tierra: evita RMAG = 0 en conversiones internas de GMAT (la Tierra no esta en el modelo de fuerzas)
+SondaAux.Y = 0;
+SondaAux.Z = 0;
+SondaAux.VX = 1e-6;   % 1 mm/s: evita VMAG = 0 en conversiones internas de GMAT (despreciable)
+SondaAux.VY = 0;
+SondaAux.VZ = 0;
+SondaAux.DryMass = 1000;
+
+%Otra copia para el ajuste de fase con Europa (T2)
+Create Spacecraft SondaFase;
+SondaFase.DateFormat = UTCModJulian;
+SondaFase.Epoch = '32924.5';
+SondaFase.CoordinateSystem = EarthMJ2000Ec;
+SondaFase.DisplayStateType = Cartesian;
+SondaFase.X = 1;   % 1 km del centro de la Tierra: evita RMAG = 0 en conversiones internas de GMAT (la Tierra no esta en el modelo de fuerzas)
+SondaFase.Y = 0;
+SondaFase.Z = 0;
+SondaFase.VX = 1e-6;   % 1 mm/s: evita VMAG = 0 en conversiones internas de GMAT (despreciable)
+SondaFase.VY = 0;
+SondaFase.VZ = 0;
+SondaFase.DryMass = 1000;
+
+%----------------------------------------
+%---------- ForceModels
+%----------------------------------------
+
+%Crucero: Sol + Jupiter (SIN la Tierra: la sonda sale de su centro)
+Create ForceModel Prop_Crucero_ForceModel;
+Prop_Crucero_ForceModel.CentralBody = Sun;
+Prop_Crucero_ForceModel.PointMasses = {Sun, Jupiter};
+Prop_Crucero_ForceModel.Drag = None;
+Prop_Crucero_ForceModel.SRP = Off;
+Prop_Crucero_ForceModel.RelativisticCorrection = Off;
+Prop_Crucero_ForceModel.ErrorControl = RSSStep;
+
+Create ForceModel Prop_Joviano_ForceModel;
+Prop_Joviano_ForceModel.CentralBody = Jupiter;
+Prop_Joviano_ForceModel.PointMasses = {Europa, Jupiter, Sun};
+Prop_Joviano_ForceModel.Drag = None;
+Prop_Joviano_ForceModel.SRP = Off;
+Prop_Joviano_ForceModel.RelativisticCorrection = Off;
+Prop_Joviano_ForceModel.ErrorControl = RSSStep;
+
+%Igual que el joviano pero SIN Europa: solo para el apuntado grueso de los sobrevuelos
+%(evita que una iteracion del corrector pase por el centro de Europa, donde la integracion revienta)
+Create ForceModel Prop_JovSinE_ForceModel;
+Prop_JovSinE_ForceModel.CentralBody = Jupiter;
+Prop_JovSinE_ForceModel.PointMasses = {Jupiter, Sun};
+Prop_JovSinE_ForceModel.Drag = None;
+Prop_JovSinE_ForceModel.SRP = Off;
+Prop_JovSinE_ForceModel.RelativisticCorrection = Off;
+Prop_JovSinE_ForceModel.ErrorControl = RSSStep;
+
+%----------------------------------------
+%---------- Propagators
+%----------------------------------------
+%=====================================================================
+%  ESQUEMA TEMPORAL - lo unico que hay que cambiar para comparar integradores
+%  Tres propagadores, uno por tramo (mismo esquema en los tres para una comparacion limpia):
+%    Prop_Crucero : crucero heliocentrico (Sol + Jupiter)                 salida -> 15 RJ de Jupiter
+%    Prop_Joviano : llegada (Jupiter + Europa + Sol): sobrevuelo real     15 RJ -> JOI
+%    Prop_JovSinE : campana joviana (Jupiter + Sol)                       JOI -> fin
+%  Type admite, entre otros: RungeKutta89, RungeKutta68, RungeKutta56, PrinceDormand78,
+%  PrinceDormand45, AdamsBashforthMoulton, BulirschStoer.
+%  Accuracy, MinStep, MaxStep e InitialStepSize controlan el paso adaptativo.
+%=====================================================================
+
+Create Propagator Prop_Crucero;
+Prop_Crucero.FM = Prop_Crucero_ForceModel;
+Prop_Crucero.Type = RungeKutta89;
+Prop_Crucero.InitialStepSize = 60;
+Prop_Crucero.Accuracy = 1e-11;
+Prop_Crucero.MinStep = 0.001;
+Prop_Crucero.MaxStep = 86400;
+Prop_Crucero.MaxStepAttempts = 50;
+Prop_Crucero.StopIfAccuracyIsViolated = true;
+
+Create Propagator Prop_Joviano;
+Prop_Joviano.FM = Prop_Joviano_ForceModel;
+Prop_Joviano.Type = RungeKutta89;
+Prop_Joviano.InitialStepSize = 60;
+Prop_Joviano.Accuracy = 9.999999999999999e-12;
+Prop_Joviano.MinStep = 1e-6;
+Prop_Joviano.MaxStep = 3600;
+Prop_Joviano.MaxStepAttempts = 50;
+Prop_Joviano.StopIfAccuracyIsViolated = false;
+
+Create Propagator Prop_JovSinE;
+Prop_JovSinE.FM = Prop_JovSinE_ForceModel;
+Prop_JovSinE.Type = RungeKutta89;
+Prop_JovSinE.InitialStepSize = 60;
+Prop_JovSinE.Accuracy = 9.999999999999999e-12;
+Prop_JovSinE.MinStep = 0.001;
+Prop_JovSinE.MaxStep = 3600;
+Prop_JovSinE.MaxStepAttempts = 50;
+Prop_JovSinE.StopIfAccuracyIsViolated = true;
+
+%----------------------------------------
+%---------- Burns
+%----------------------------------------
+
+%Inyeccion: v_inf de salida en ejes de la ecliptica J2000 (valor convergido en la v23)
+Create ImpulsiveBurn TJI;
+TJI.CoordinateSystem = EarthMJ2000Ec;
+TJI.Element1 = -4.5978352446101267;
+TJI.Element2 = -7.3345701490880719;
+TJI.Element3 = -2.4849133955179989;
+TJI.DecrementMass = false;
+TJI.Isp = 300;
+TJI.GravitationalAccel = 9.81;
+
+%Insercion en Jupiter: impulso en ejes VNB locales (Element1 < 0 = frenado tangencial)
+Create ImpulsiveBurn JOI;
+JOI.CoordinateSystem = Local;
+JOI.Origin = Jupiter;
+JOI.Axes = VNB;
+JOI.Element1 = -1.5;
+JOI.Element2 = 0;
+JOI.Element3 = 0;
+JOI.DecrementMass = false;
+JOI.Isp = 300;
+JOI.GravitationalAccel = 9.81;
+
+%Correcciones de trayectoria en la apojove antes de los sobrevuelos 2 y 3 (ejes VNB locales)
+Create ImpulsiveBurn SubeRp;
+SubeRp.CoordinateSystem = Local;
+SubeRp.Origin = Jupiter;
+SubeRp.Axes = VNB;
+SubeRp.Element1 = 0.0895;
+SubeRp.Element2 = 0;
+SubeRp.Element3 = 0;
+SubeRp.DecrementMass = false;
+SubeRp.Isp = 300;
+SubeRp.GravitationalAccel = 9.81;
+
+Create ImpulsiveBurn TCM2;
+TCM2.CoordinateSystem = Local;
+TCM2.Origin = Jupiter;
+TCM2.Axes = VNB;
+TCM2.Element1 = 0;
+TCM2.Element2 = 0;
+TCM2.Element3 = 0;
+TCM2.DecrementMass = false;
+TCM2.Isp = 300;
+TCM2.GravitationalAccel = 9.81;
+
+Create ImpulsiveBurn TCMP3;
+TCMP3.CoordinateSystem = Local;
+TCMP3.Origin = Jupiter;
+TCMP3.Axes = VNB;
+TCMP3.Element1 = 0;
+TCMP3.Element2 = 0;
+TCMP3.Element3 = 0;
+TCMP3.DecrementMass = false;
+TCMP3.Isp = 300;
+TCMP3.GravitationalAccel = 9.81;
+
+Create ImpulsiveBurn TCM3;
+TCM3.CoordinateSystem = Local;
+TCM3.Origin = Jupiter;
+TCM3.Axes = VNB;
+TCM3.Element1 = 0;
+TCM3.Element2 = 0;
+TCM3.Element3 = 0;
+TCM3.DecrementMass = false;
+TCM3.Isp = 300;
+TCM3.GravitationalAccel = 9.81;
+
+%----------------------------------------
+%---------- Coordinate Systems
+%----------------------------------------
+
+Create CoordinateSystem SunEc;
+SunEc.Origin = Sun;
+SunEc.Axes = MJ2000Ec;
+
+Create CoordinateSystem JupiterEc;
+JupiterEc.Origin = Jupiter;
+JupiterEc.Axes = MJ2000Ec;
+
+Create CoordinateSystem JupiterMJ2000Eq;
+JupiterMJ2000Eq.Origin = Jupiter;
+JupiterMJ2000Eq.Axes = MJ2000Eq;
+
+%Ecuador de Jupiter (aprox. plano de Europa): para inclinacion y plano B
+Create CoordinateSystem JupiterEq;
+JupiterEq.Origin = Jupiter;
+JupiterEq.Axes = BodyInertial;
+
+Create CoordinateSystem EuropaEc;
+EuropaEc.Origin = Europa;
+EuropaEc.Axes = MJ2000Ec;
+
+%----------------------------------------
+%---------- Subscribers
+%----------------------------------------
+
+Create ReportFile RTray;
+RTray.SolverIterations = None;
+RTray.Filename = 'trayectoria_europa.txt';
+RTray.Precision = 16;
+RTray.Add = {Sonda.UTCModJulian, Sonda.JupiterMJ2000Eq.X, Sonda.JupiterMJ2000Eq.Y, Sonda.JupiterMJ2000Eq.Z, Sonda.JupiterMJ2000Eq.VX, Sonda.JupiterMJ2000Eq.VY, Sonda.JupiterMJ2000Eq.VZ};
+RTray.WriteHeaders = true;
+RTray.LeftJustify = On;
+RTray.ZeroFill = Off;
+RTray.FixedWidth = true;
+RTray.Delimiter = ' ';
+RTray.ColumnWidth = 26;
+RTray.WriteReport = true;
+
+Create ReportFile REventos;
+REventos.SolverIterations = None;
+REventos.Filename = 'eventos_europa.txt';
+REventos.Precision = 12;
+REventos.WriteHeaders = true;
+REventos.LeftJustify = On;
+REventos.FixedWidth = true;
+REventos.Delimiter = ' ';
+REventos.ColumnWidth = 23;
+REventos.WriteReport = true;
+REventos.AppendToExistingFile = false;
+
+%----------------------------------------
+%---------- Variables
+%----------------------------------------
+
+Create Variable tSal dt dEur k eX eY eZ eFin;
+
+%----------------------------------------
+%---------- Mission Sequence
+%----------------------------------------
+
+BeginMissionSequence;
+
+%--- Salida de la Tierra y crucero heliocentrico
+'Epoca de salida' tSal = Sonda.UTCModJulian;
+Maneuver 'Salida TJI' TJI(Sonda);
+Report 'Evento salida' REventos Sonda.UTCGregorian Sonda.SunEc.X Sonda.SunEc.Y Sonda.SunEc.Z Sonda.SunEc.VX Sonda.SunEc.VY Sonda.SunEc.VZ;
+'dt crucero' dt = 33724.722081951797 - Sonda.UTCModJulian;
+Propagate 'Crucero' Prop_Crucero(Sonda) {Sonda.ElapsedDays = dt};
+
+%--- Llegada: sobrevuelo real de Europa (con su gravedad) hasta la perijove del JOI
+'dt llegada' dt = 33725.426986893581 - Sonda.UTCModJulian;
+Propagate 'Llegada y sobrevuelo real' Prop_Joviano(Sonda) {Sonda.ElapsedDays = dt};
+
+%--- Fase joviana: maniobras en sus instantes exactos (incrementos de velocidad en JupiterMJ2000Eq, km/s)
+'JOI dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX - 0.88618438689026391;
+'JOI dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.72018295891221484;
+'JOI dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.24740933754359773;
+
+'dt hasta Subida de perijove' dt = 33767.841053634962 - Sonda.UTCModJulian;
+Propagate 'Hasta Subida de perijove' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Subida de perijove dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX - 0.067776740825188142;
+'Subida de perijove dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.055290957520822914;
+'Subida de perijove dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.018959784269497071;
+
+'TCM apojove contacto 2 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.0055689046360996031;
+'TCM apojove contacto 2 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.012393494785733594;
+'TCM apojove contacto 2 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ - 0.046237845605779704;
+
+'dt hasta Sobrevuelo simulado 2' dt = 33810.460091766305 - Sonda.UTCModJulian;
+Propagate 'Hasta Sobrevuelo simulado 2' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Distancia a Europa contacto 2' dEur = sqrt((Sonda.JupiterMJ2000Eq.X - Europa.JupiterMJ2000Eq.X)^2 + (Sonda.JupiterMJ2000Eq.Y - Europa.JupiterMJ2000Eq.Y)^2 + (Sonda.JupiterMJ2000Eq.Z - Europa.JupiterMJ2000Eq.Z)^2);
+'k contacto 2' k = 2;
+'Sobrevuelo simulado 2 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.16861666579874424;
+'Sobrevuelo simulado 2 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.35134028979158316;
+'Sobrevuelo simulado 2 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.10231168170656257;
+Report 'Evento contacto 2' REventos Sonda.UTCGregorian k dEur Sonda.Jupiter.RadPer Sonda.Jupiter.RadApo Sonda.Jupiter.OrbitPeriod Sonda.JupiterEq.INC;
+
+'dt hasta TCM apojove contacto 3' dt = 33835.615374280373 - Sonda.UTCModJulian;
+Propagate 'Hasta TCM apojove contacto 3' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'TCM apojove contacto 3 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX - 0.0055105785175442179;
+'TCM apojove contacto 3 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.0079641095920504057;
+'TCM apojove contacto 3 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ - 0.00043932827758297321;
+
+'dt hasta Sobrevuelo simulado 3' dt = 33860.176732970016 - Sonda.UTCModJulian;
+Propagate 'Hasta Sobrevuelo simulado 3' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Distancia a Europa contacto 3' dEur = sqrt((Sonda.JupiterMJ2000Eq.X - Europa.JupiterMJ2000Eq.X)^2 + (Sonda.JupiterMJ2000Eq.Y - Europa.JupiterMJ2000Eq.Y)^2 + (Sonda.JupiterMJ2000Eq.Z - Europa.JupiterMJ2000Eq.Z)^2);
+'k contacto 3' k = 3;
+'Sobrevuelo simulado 3 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.12345573764675066;
+'Sobrevuelo simulado 3 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.29107189666724231;
+'Sobrevuelo simulado 3 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.084372074872346658;
+Report 'Evento contacto 3' REventos Sonda.UTCGregorian k dEur Sonda.Jupiter.RadPer Sonda.Jupiter.RadApo Sonda.Jupiter.OrbitPeriod Sonda.JupiterEq.INC;
+
+'dt hasta TCM apojove contacto 4' dt = 33878.258669580944 - Sonda.UTCModJulian;
+Propagate 'Hasta TCM apojove contacto 4' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'TCM apojove contacto 4 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX - 0.0054201299397806935;
+'TCM apojove contacto 4 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.0038534920035004916;
+'TCM apojove contacto 4 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.00031127466711122764;
+
+'dt hasta Sobrevuelo simulado 4' dt = 33895.688619544089 - Sonda.UTCModJulian;
+Propagate 'Hasta Sobrevuelo simulado 4' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Distancia a Europa contacto 4' dEur = sqrt((Sonda.JupiterMJ2000Eq.X - Europa.JupiterMJ2000Eq.X)^2 + (Sonda.JupiterMJ2000Eq.Y - Europa.JupiterMJ2000Eq.Y)^2 + (Sonda.JupiterMJ2000Eq.Z - Europa.JupiterMJ2000Eq.Z)^2);
+'k contacto 4' k = 4;
+'Sobrevuelo simulado 4 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.089780120576442357;
+'Sobrevuelo simulado 4 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.23348404198317496;
+'Sobrevuelo simulado 4 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.067510193308729427;
+Report 'Evento contacto 4' REventos Sonda.UTCGregorian k dEur Sonda.Jupiter.RadPer Sonda.Jupiter.RadApo Sonda.Jupiter.OrbitPeriod Sonda.JupiterEq.INC;
+
+'dt hasta TCM apojove contacto 5' dt = 33910.237266495977 - Sonda.UTCModJulian;
+Propagate 'Hasta TCM apojove contacto 5' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'TCM apojove contacto 5 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX - 0.0038279779785383994;
+'TCM apojove contacto 5 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.0022449913243152153;
+'TCM apojove contacto 5 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.0013548024852849672;
+
+'dt hasta Sobrevuelo simulado 5' dt = 33924.098128803351 - Sonda.UTCModJulian;
+Propagate 'Hasta Sobrevuelo simulado 5' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Distancia a Europa contacto 5' dEur = sqrt((Sonda.JupiterMJ2000Eq.X - Europa.JupiterMJ2000Eq.X)^2 + (Sonda.JupiterMJ2000Eq.Y - Europa.JupiterMJ2000Eq.Y)^2 + (Sonda.JupiterMJ2000Eq.Z - Europa.JupiterMJ2000Eq.Z)^2);
+'k contacto 5' k = 5;
+'Sobrevuelo simulado 5 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.1223508355697831;
+'Sobrevuelo simulado 5 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.35737875572807098;
+'Sobrevuelo simulado 5 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.10313181967763274;
+Report 'Evento contacto 5' REventos Sonda.UTCGregorian k dEur Sonda.Jupiter.RadPer Sonda.Jupiter.RadApo Sonda.Jupiter.OrbitPeriod Sonda.JupiterEq.INC;
+
+'dt hasta TCM apojove contacto 6' dt = 33935.120025396274 - Sonda.UTCModJulian;
+Propagate 'Hasta TCM apojove contacto 6' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'TCM apojove contacto 6 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX - 0.0015496455330819003;
+'TCM apojove contacto 6 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.0013088715426352593;
+'TCM apojove contacto 6 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.0017059426343333239;
+
+'dt hasta Sobrevuelo simulado 6' dt = 33945.405260747793 - Sonda.UTCModJulian;
+Propagate 'Hasta Sobrevuelo simulado 6' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Distancia a Europa contacto 6' dEur = sqrt((Sonda.JupiterMJ2000Eq.X - Europa.JupiterMJ2000Eq.X)^2 + (Sonda.JupiterMJ2000Eq.Y - Europa.JupiterMJ2000Eq.Y)^2 + (Sonda.JupiterMJ2000Eq.Z - Europa.JupiterMJ2000Eq.Z)^2);
+'k contacto 6' k = 6;
+'Sobrevuelo simulado 6 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.079260980194966635;
+'Sobrevuelo simulado 6 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.26492887071839988;
+'Sobrevuelo simulado 6 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.076313319148199277;
+Report 'Evento contacto 6' REventos Sonda.UTCGregorian k dEur Sonda.Jupiter.RadPer Sonda.Jupiter.RadApo Sonda.Jupiter.OrbitPeriod Sonda.JupiterEq.INC;
+
+'dt hasta TCM apojove contacto 7' dt = 33954.669259681221 - Sonda.UTCModJulian;
+Propagate 'Hasta TCM apojove contacto 7' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'TCM apojove contacto 7 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.00033512248358036345;
+'TCM apojove contacto 7 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.0013214001080648075;
+'TCM apojove contacto 7 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.0023506811366971192;
+
+'dt hasta Sobrevuelo simulado 7' dt = 33963.161204034834 - Sonda.UTCModJulian;
+Propagate 'Hasta Sobrevuelo simulado 7' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Distancia a Europa contacto 7' dEur = sqrt((Sonda.JupiterMJ2000Eq.X - Europa.JupiterMJ2000Eq.X)^2 + (Sonda.JupiterMJ2000Eq.Y - Europa.JupiterMJ2000Eq.Y)^2 + (Sonda.JupiterMJ2000Eq.Z - Europa.JupiterMJ2000Eq.Z)^2);
+'k contacto 7' k = 7;
+'Sobrevuelo simulado 7 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.095195619881387472;
+'Sobrevuelo simulado 7 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.37112344405236009;
+'Sobrevuelo simulado 7 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.10672748439924362;
+Report 'Evento contacto 7' REventos Sonda.UTCGregorian k dEur Sonda.Jupiter.RadPer Sonda.Jupiter.RadApo Sonda.Jupiter.OrbitPeriod Sonda.JupiterEq.INC;
+
+'dt hasta TCM apojove contacto 8' dt = 33970.673319114234 - Sonda.UTCModJulian;
+Propagate 'Hasta TCM apojove contacto 8' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'TCM apojove contacto 8 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.0012309642849395175;
+'TCM apojove contacto 8 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.0014955013414414964;
+'TCM apojove contacto 8 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.0024494753216330878;
+
+'dt hasta Sobrevuelo simulado 8' dt = 33977.365958664464 - Sonda.UTCModJulian;
+Propagate 'Hasta Sobrevuelo simulado 8' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Distancia a Europa contacto 8' dEur = sqrt((Sonda.JupiterMJ2000Eq.X - Europa.JupiterMJ2000Eq.X)^2 + (Sonda.JupiterMJ2000Eq.Y - Europa.JupiterMJ2000Eq.Y)^2 + (Sonda.JupiterMJ2000Eq.Z - Europa.JupiterMJ2000Eq.Z)^2);
+'k contacto 8' k = 8;
+Report 'Evento contacto 8' REventos Sonda.UTCGregorian k dEur Sonda.Jupiter.RadPer Sonda.Jupiter.RadApo Sonda.Jupiter.OrbitPeriod Sonda.JupiterEq.INC;
+
+'dt hasta TCM apojove contacto 9' dt = 33984.878933531218 - Sonda.UTCModJulian;
+Propagate 'Hasta TCM apojove contacto 9' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'TCM apojove contacto 9 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.0028280405164764488;
+'TCM apojove contacto 9 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.0025580552148305458;
+'TCM apojove contacto 9 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.0030385721865524573;
+
+'dt hasta Sobrevuelo simulado 9' dt = 33991.570713294102 - Sonda.UTCModJulian;
+Propagate 'Hasta Sobrevuelo simulado 9' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Distancia a Europa contacto 9' dEur = sqrt((Sonda.JupiterMJ2000Eq.X - Europa.JupiterMJ2000Eq.X)^2 + (Sonda.JupiterMJ2000Eq.Y - Europa.JupiterMJ2000Eq.Y)^2 + (Sonda.JupiterMJ2000Eq.Z - Europa.JupiterMJ2000Eq.Z)^2);
+'k contacto 9' k = 9;
+Report 'Evento contacto 9' REventos Sonda.UTCGregorian k dEur Sonda.Jupiter.RadPer Sonda.Jupiter.RadApo Sonda.Jupiter.OrbitPeriod Sonda.JupiterEq.INC;
+
+'dt hasta TCM apojove contacto 10' dt = 33999.083327716377 - Sonda.UTCModJulian;
+Propagate 'Hasta TCM apojove contacto 10' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'TCM apojove contacto 10 dVX' Sonda.JupiterMJ2000Eq.VX = Sonda.JupiterMJ2000Eq.VX + 0.0053666131948801876;
+'TCM apojove contacto 10 dVY' Sonda.JupiterMJ2000Eq.VY = Sonda.JupiterMJ2000Eq.VY + 0.005527015082130049;
+'TCM apojove contacto 10 dVZ' Sonda.JupiterMJ2000Eq.VZ = Sonda.JupiterMJ2000Eq.VZ + 0.0040715974300642443;
+
+'dt hasta Sobrevuelo simulado 10' dt = 34005.775467923741 - Sonda.UTCModJulian;
+Propagate 'Hasta Sobrevuelo simulado 10' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Distancia a Europa contacto 10' dEur = sqrt((Sonda.JupiterMJ2000Eq.X - Europa.JupiterMJ2000Eq.X)^2 + (Sonda.JupiterMJ2000Eq.Y - Europa.JupiterMJ2000Eq.Y)^2 + (Sonda.JupiterMJ2000Eq.Z - Europa.JupiterMJ2000Eq.Z)^2);
+'k contacto 10' k = 10;
+Report 'Evento contacto 10' REventos Sonda.UTCGregorian k dEur Sonda.Jupiter.RadPer Sonda.Jupiter.RadApo Sonda.Jupiter.OrbitPeriod Sonda.JupiterEq.INC;
+
+%--- Fin y comprobacion frente a la v23 (posicion final de referencia en JupiterMJ2000Eq, km)
+'dt hasta el fin' dt = 34013.286291104974 - Sonda.UTCModJulian;
+Propagate 'Hasta el fin' Prop_JovSinE(Sonda) {Sonda.ElapsedDays = dt};
+'Error final X' eX = Sonda.JupiterMJ2000Eq.X - 1032529.7445657253;
+'Error final Y' eY = Sonda.JupiterMJ2000Eq.Y - 2581784.6855837107;
+'Error final Z' eZ = Sonda.JupiterMJ2000Eq.Z - 747390.4095415473;
+'Error final' eFin = sqrt(eX^2 + eY^2 + eZ^2);
+Report 'Evento fin' REventos Sonda.UTCGregorian eFin Sonda.JupiterMJ2000Eq.X Sonda.JupiterMJ2000Eq.Y Sonda.JupiterMJ2000Eq.Z;
