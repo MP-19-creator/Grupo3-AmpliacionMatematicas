@@ -17,7 +17,7 @@ Base limpia y modular para automatizar simulaciones orbitales en **NASA GMAT** r
 | `02_interfaz/` | Generador de `.script` + ejecución vía `MCP-GMAT` + web simple (`index.html`). | **Implementado** |
 | `03_gbs_cpp_dll/` | Portado de `GBS.py` → `GBS.hpp` + `GBS_plugin.cpp` → `GBS.dll` para integrarlo como propagador en GMAT. | **Implementado** |
 | `04_esfuerzo_computacional/` | Comparativa de esfuerzo computacional (tiempo, pasos, precisión) entre propagadores. | Pendiente |
-| `05_paralelizacion_gpu/` | Paralelización de tareas orbitales en GPU (funcionalidad propia en GPU o cálculo en GPU + paso a GMAT). | Pendiente |
+| `05_paralelizacion_gpu/` | Porkchop Tierra–Júpiter en GPU (Lambert + GBS con CuPy y kernel CUDA propio) y validación/refinado en GMAT con varias sesiones MCP-GMAT en paralelo. | **Implementado** |
 
 ## Inicio rápido
 
