@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 262" role="img">
+ <defs>
+  <radialGradient id="piel" cx="46%" cy="38%" r="68%">
+   <stop offset="0" stop-color="#f3cba9"/><stop offset="0.72" stop-color="#e7b892"/><stop offset="1" stop-color="#c99470"/>
+  </radialGradient>
+  <linearGradient id="cuello" x1="0" y1="0" x2="0" y2="1">
+   <stop offset="0" stop-color="#c99470"/><stop offset="1" stop-color="#e7b892"/>
+  </linearGradient>
+ </defs>
+ 
+ <path d="M36 124 C28 84 38 46 66 32 C80 22 100 18 116 20 C150 22 182 44 186 84 C188 102 184 116 180 124 Z" fill="#1b130f"/>
+ <path d="M90 170 L130 170 L133 208 Q110 220 87 208 Z" fill="url(#cuello)"/>
+ 
+ <path d="M26 262 C26 214 60 198 110 198 C160 198 194 214 194 262 Z" fill="#6b6a4a"/>
+ <path d="M90 200 L110 214 L130 200 L128 226 L110 232 L92 226 Z" fill="#c1c4c6"/>
+ <path d="M80 196 Q96 190 100 216 L104 262 L86 262 Q74 226 80 196 Z" fill="#5e5d40"/>
+ <path d="M140 196 Q124 190 120 216 L116 262 L134 262 Q146 226 140 196 Z" fill="#5e5d40"/>
+ <path d="M110 232 V262" stroke="#3b3a27" stroke-width="3"/>
+ <path d="M44 236 Q60 222 78 216 M176 236 Q160 222 142 216" fill="none" stroke="#5a5940" stroke-width="3" stroke-linecap="round"/>
+ <ellipse cx="45" cy="121" rx="11" ry="15" fill="#e7b892"/>
+ <ellipse cx="47" cy="121" rx="5" ry="8" fill="#c99470" opacity="0.6"/>
+ <ellipse cx="175" cy="121" rx="11" ry="15" fill="#e7b892"/>
+ <ellipse cx="173" cy="121" rx="5" ry="8" fill="#c99470" opacity="0.6"/>
+ <path d="M110 42 C152 42 176 72 176 114 C176 157 148 188 110 188 C72 188 44 157 44 114 C44 72 68 42 110 42 Z" fill="url(#piel)"/>
+ <ellipse cx="72" cy="150" rx="11" ry="6.5" fill="#f2857c" opacity="0.28"/>
+ <ellipse cx="148" cy="150" rx="11" ry="6.5" fill="#f2857c" opacity="0.28"/>
+ 
+ <path d="M50 138 C56 170 80 191 110 191 C140 191 164 170 170 138 C162 160 146 172 132 174 C122 182 98 182 88 174 C74 172 58 160 50 138 Z" fill="#3b2a20" opacity="0.32"/>
+ <path d="M90 156 Q110 148 130 156 Q120 153 110 154 Q100 153 90 156 Z" fill="#3b2a20" opacity="0.45"/>
+ <path d="M101 170 Q110 173 119 170 L117 180 Q110 183 103 180 Z" fill="#3b2a20" opacity="0.35"/>
+ 
+  <ellipse cx="86" cy="121" rx="10.5" ry="7.5" fill="#ffffff"/>
+  <circle cx="87" cy="122" r="6.4" fill="#4a2e1c"/>
+  <circle cx="87" cy="122" r="3.4" fill="#120c09"/>
+  <circle cx="89" cy="119" r="1.9" fill="#ffffff"/>
+  <path d="M75 120 Q86 109.0 97 120" fill="none" stroke="#2a1a12" stroke-width="3.2" stroke-linecap="round"/>
+  <ellipse cx="134" cy="121" rx="10.5" ry="7.5" fill="#ffffff"/>
+  <circle cx="133" cy="122" r="6.4" fill="#4a2e1c"/>
+  <circle cx="133" cy="122" r="3.4" fill="#120c09"/>
+  <circle cx="137" cy="119" r="1.9" fill="#ffffff"/>
+  <path d="M123 120 Q134 109.0 145 120" fill="none" stroke="#2a1a12" stroke-width="3.2" stroke-linecap="round"/>
+ 
+ 
+ <path d="M67 106 Q80 92 102 100 L101 108 Q84 101 69 112 Z" fill="#1a110c"/>
+ <path d="M153 106 Q140 92 118 100 L119 108 Q136 101 151 112 Z" fill="#1a110c"/>
+ <path d="M105 133 Q103 145 110 146 Q116 146 116 141" fill="none" stroke="#c99470" stroke-width="3.4" stroke-linecap="round"/>
+ <path d="M94 161 Q110 171 126 161 Q110 166 94 161 Z" fill="#b65a5c"/><path d="M96 161.6 Q110 164.5 124 161.6" fill="none" stroke="#fff" stroke-width="2" opacity="0.8"/>
+ 
+ 
+ <path d="M40 118 C32 86 40 52 66 36 C76 28 90 22 104 24 C114 16 134 16 146 24 C164 30 180 48 183 70 C186 86 183 106 178 118 C175 102 168 92 160 86 C154 94 140 98 126 92 C114 100 98 100 88 92 C76 96 64 98 56 94 C50 102 45 108 40 118 Z" fill="#1d1511"/>
+ <path d="M98 34 C126 26 160 38 170 64 C174 74 172 86 166 94 C162 80 152 70 138 68 C124 66 110 72 100 82 C96 64 94 48 98 34 Z" fill="#251a14"/>
+ <path d="M118 74 C134 62 156 66 166 84 C168 90 168 96 164 102 C160 90 150 84 138 84 C130 84 124 86 118 90 Z" fill="#1d1511"/>
+ <path d="M58 70 Q66 46 92 38 M104 30 Q130 24 152 34 M116 46 Q140 42 158 56 M126 76 Q144 70 160 82" fill="none" stroke="#45322a" stroke-width="3" stroke-linecap="round"/>
+ <path d="M62 88 Q70 76 84 74" fill="none" stroke="#45322a" stroke-width="2.4" stroke-linecap="round" opacity="0.8"/>
+</svg>

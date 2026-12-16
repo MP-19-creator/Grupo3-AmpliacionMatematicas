@@ -1,144 +1,226 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-tema="noche">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PEI2 — Simulador GMAT</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; color: #1f2937; }
-    h1 { margin-bottom: 4px; }
-    p.sub { color: #6b7280; margin-top: 0; }
-    nav { display: flex; gap: 8px; border-bottom: 1px solid #e5e7eb; margin: 16px 0 20px; padding-bottom: 8px; }
-    nav span { padding: 6px 12px; border-radius: 6px; font-size: 14px; }
-    nav .active { background: #1d4ed8; color: #fff; font-weight: 600; }
-    nav .future { color: #9ca3af; background: #f3f4f6; }
-    form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; background: #f9fafb; padding: 16px; border: 1px solid #e5e7eb; border-radius: 8px; }
-    label { display: flex; flex-direction: column; font-size: 13px; font-weight: 600; gap: 4px; }
-    input, select { padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
-    button { grid-column: 1 / -1; padding: 10px 16px; background: #1d4ed8; color: #fff; border: none; border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer; }
-    button:disabled { background: #93c5fd; cursor: wait; }
-    .box { margin-top: 20px; padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; }
-    .ok { border-left: 4px solid #16a34a; background: #f0fdf4; }
-    .err { border-left: 4px solid #dc2626; background: #fef2f2; }
-    pre { background: #111827; color: #e5e7eb; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: right; white-space: nowrap; }
-    th { background: #f3f4f6; }
-    .hidden { display: none; }
-  </style>
+  <title>PEI2 — Simulador GMAT (MCP-GMAT)</title>
+  <link rel="preload" href="assets/fonts/b612-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='%23c98b34'/%3E%3Cpath d='M5.5 13.5h21M5.2 18.5h21.6' stroke='%23f5e6c8' stroke-width='2.2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script>try { const t = localStorage.getItem('pei2-tema'); if (t === 'dia' || t === 'noche') document.documentElement.dataset.tema = t; } catch (e) {}</script>
 </head>
 <body>
-  <h1>PEI2 — Simulador GMAT (vía MCP-GMAT)</h1>
-  <p class="sub">Genera un <code>.script</code>, valídalo y ejecútalo en NASA GMAT mediante <code>MCP-GMAT</code>.</p>
+  <!-- Iconos -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+    <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></symbol>
+    <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM19 5.5v13L9.5 12z"/></symbol>
+    <symbol id="i-volver" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-rotar" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19.8 3.8v4.6h-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-menos" viewBox="0 0 24 24"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-encuadrar" viewBox="0 0 24 24"><path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-luna" viewBox="0 0 24 24"><path d="M19.5 14.8A8 8 0 0 1 9.2 4.5a8 8 0 1 0 10.3 10.3z"/></symbol>
+    <symbol id="i-ejecutar" viewBox="0 0 24 24"><path d="M5 12h9M10.5 6.5 16 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-script" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M15 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-descargar" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  </svg>
 
-  <nav>
-    <span class="active">Simulación</span>
-    <span class="future" title="Se añadirá en la fase 04">Esfuerzo computacional (próximamente)</span>
-  </nav>
+  <!-- ============================ Pantalla 1: menú principal ============================ -->
+  <main id="menu" class="menu">
+    <header class="menu-cabecera">
+      <div class="menu-izq">
+        <div class="logos">
+          <img class="logo-muse" src="assets/logo_muse.png" alt="MUSE, Máster Universitario en Sistemas Espaciales">
+          <span class="logos-sep" aria-hidden="true"></span>
+          <img class="logo-upm" src="assets/logo_upm_idr.png" alt="Universidad Politécnica de Madrid e Instituto Universitario de Microgravedad Ignacio Da Riva">
+        </div>
+        <div class="menu-titulo">
+          <h1>PEI2 — Simulador GMAT <span class="nowrap">(MCP-GMAT)</span></h1>
+          <p>Elige la misión que quieres propagar en NASA GMAT.</p>
+        </div>
+      </div>
+      <div class="menu-der">
+        <button id="btn-tema-menu" class="btn-icono btn-tema" type="button" aria-label="Cambiar a modo día">
+          <svg><use href="#i-sol"/></svg>
+        </button>
+        <div class="equipo" role="img" aria-label="Avatares del equipo PEI2">
+          <span class="mii" style="--i:0"><img src="assets/equipo/mii_1.svg" alt=""></span>
+          <span class="mii" style="--i:1"><img src="assets/equipo/mii_2.svg" alt=""></span>
+          <span class="mii" style="--i:2"><img src="assets/equipo/mii_3.svg" alt=""></span>
+        </div>
+      </div>
+    </header>
 
-  <form id="sim-form">
-    <label>SMA (km) <input name="sma" type="number" step="any" value="7191.9388" required></label>
-    <label>ECC <input name="ecc" type="number" step="any" value="0.0245" required></label>
-    <label>INC (deg) <input name="inc" type="number" step="any" value="12.85" required></label>
-    <label>RAAN (deg) <input name="raan" type="number" step="any" value="306.61" required></label>
-    <label>AOP (deg) <input name="aop" type="number" step="any" value="314.19" required></label>
-    <label>TA (deg) <input name="ta" type="number" step="any" value="99.89" required></label>
-    <label>Propagador
-      <select name="propagator">
-        <option value="GBS">GBS (Plugin DLL)</option>
-        <option value="RungeKutta89">RungeKutta89</option>
-        <option value="PrinceDormand78">PrinceDormand78</option>
-        <option value="PrinceDormand45">PrinceDormand45</option>
-        <option value="RungeKutta68">RungeKutta68</option>
-        <option value="AdamsBashforthMoulton">AdamsBashforthMoulton</option>
-      </select>
-    </label>
-    <label>Duración (s) <input name="duration_sec" type="number" step="any" value="12000" required></label>
-    <button id="run-btn" type="submit">Crear y ejecutar simulación</button>
-  </form>
+    <section class="menu-misiones" aria-label="Misiones">
+      <div class="marco-jupiter">
+        <span class="neon-halo" aria-hidden="true"></span>
+        <button class="tarjeta tarjeta-jupiter" type="button" data-mision="jupiter">
+          <canvas class="tarjeta-lienzo" aria-hidden="true"></canvas>
+          <span class="brillos" aria-hidden="true"></span>
+          <span class="tarjeta-texto">
+            <span class="tarjeta-nombre">Júpiter</span>
+            <span class="tarjeta-desc">Transferencia desde la Tierra y campaña de observación de Europa con los scripts de fisica_GMAT.</span>
+            <span class="tarjeta-cta"><svg><use href="#i-play"/></svg>Iniciar misión</span>
+          </span>
+        </button>
+      </div>
+      <button class="tarjeta tarjeta-custom" type="button" data-mision="custom">
+        <canvas class="tarjeta-lienzo" aria-hidden="true"></canvas>
+        <span class="tarjeta-texto">
+          <span class="tarjeta-nombre">Customize</span>
+          <span class="tarjeta-desc">Órbita terrestre a partir de sus seis elementos keplerianos.</span>
+        </span>
+      </button>
+    </section>
 
-  <div id="status" class="box hidden"></div>
+    <footer class="menu-pie">
+      <span id="estado-mcp" class="estado"><i aria-hidden="true"></i><span>Comprobando MCP-GMAT…</span></span>
+    </footer>
+  </main>
 
-  <div id="results" class="hidden">
-    <div class="box">
-      <h3>Script generado</h3>
-      <pre id="script-out"></pre>
-    </div>
+  <!-- ============================ Pantalla 2: simulación ============================ -->
+  <div id="sim" class="sim" hidden>
+    <header class="barra">
+      <div class="barra-fila barra-comun">
+        <button id="btn-menu" class="btn btn-volver" type="button"><svg><use href="#i-volver"/></svg><span>Menú</span></button>
+        <span id="titulo-mision" class="barra-titulo">Júpiter</span>
 
-    <div class="box">
-      <h3>Resultado de la órbita (muestra)</h3>
-      <div class="table-wrap"><table id="report-table"></table></div>
+        <div class="grupo" role="group" aria-label="Reproducción">
+          <button id="btn-play" class="btn-icono" type="button" aria-label="Reproducir" title="Reproducir o pausar (barra espaciadora)">
+            <svg><use href="#i-play"/></svg>
+          </button>
+          <button id="btn-reinicio" class="btn-icono" type="button" aria-label="Volver al inicio" title="Volver al inicio">
+            <svg><use href="#i-inicio"/></svg>
+          </button>
+          <label class="campo-mini">
+            <span>Velocidad</span>
+            <select id="sel-velocidad" aria-label="Velocidad de reproducción" title="Velocidad de reproducción">
+              <option value="0.25">×0,25</option>
+              <option value="0.5">×0,5</option>
+              <option value="1" selected>×1</option>
+              <option value="2">×2</option>
+              <option value="4">×4</option>
+              <option value="8">×8</option>
+              <option value="16">×16</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grupo" role="group" aria-label="Perspectiva">
+          <div class="segmentado" id="vistas">
+            <button type="button" data-vista="planta" aria-pressed="false">Planta</button>
+            <button type="button" data-vista="lateral" aria-pressed="false">Lateral</button>
+            <button type="button" data-vista="iso" aria-pressed="true">Isométrica</button>
+          </div>
+        </div>
+
+        <div class="grupo" role="group" aria-label="Cámara">
+          <button id="btn-rotar" class="btn-icono" type="button" aria-pressed="false" aria-label="Rotación automática" title="Rotación automática">
+            <svg><use href="#i-rotar"/></svg>
+          </button>
+          <button id="btn-zoom-menos" class="btn-icono" type="button" aria-label="Alejar" title="Alejar"><svg><use href="#i-menos"/></svg></button>
+          <button id="btn-zoom-mas" class="btn-icono" type="button" aria-label="Acercar" title="Acercar"><svg><use href="#i-mas"/></svg></button>
+          <button id="btn-encuadrar" class="btn-icono" type="button" aria-label="Encuadrar la misión" title="Encuadrar la misión"><svg><use href="#i-encuadrar"/></svg></button>
+        </div>
+
+        <div class="grupo" role="group" aria-label="Modo de visualización">
+          <button id="btn-tema" class="btn-icono btn-tema" type="button" aria-label="Cambiar a modo día" title="Modo día o noche">
+            <svg><use href="#i-sol"/></svg>
+          </button>
+        </div>
+
+        <div class="barra-derecha">
+          <label class="campo-mini">
+            <span>Propagador</span>
+            <select id="sel-propagador" aria-label="Propagador" title="Propagador de GMAT"></select>
+          </label>
+          <button id="btn-ejecutar" class="btn btn-primario" type="button">
+            <svg><use href="#i-ejecutar"/></svg><span>Ejecutar en GMAT</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="barra-fila barra-mision">
+        <div id="mision-jupiter" class="segmentado segmentado-grande" role="group" aria-label="Misión predefinida">
+          <button type="button" data-modo="transferencia" aria-pressed="true">Transferencia a Júpiter</button>
+          <button type="button" data-modo="europa" aria-pressed="false">Observación de Europa</button>
+        </div>
+        <form id="mision-custom" class="kepler" autocomplete="off" hidden>
+          <label><span>SMA (km)</span><input name="sma" type="number" step="any" required></label>
+          <label><span>ECC</span><input name="ecc" type="number" step="any" min="0" max="0.999" required></label>
+          <label><span>INC (°)</span><input name="inc" type="number" step="any" required></label>
+          <label><span>RAAN (°)</span><input name="raan" type="number" step="any" required></label>
+          <label><span>AOP (°)</span><input name="aop" type="number" step="any" required></label>
+          <label><span>TA (°)</span><input name="ta" type="number" step="any" required></label>
+          <label><span>Duración (s)</span><input name="duration_sec" type="number" step="any" min="1" required></label>
+          <button type="submit" hidden>Ejecutar</button>
+        </form>
+        <span id="estado-resultado" class="estado-resultado"></span>
+      </div>
+    </header>
+
+    <div class="sim-cuerpo">
+      <section class="visor" id="visor" aria-label="Simulación 3D">
+        <div class="hud" id="hud" aria-live="off">
+          <div class="hud-fecha" id="hud-fecha">—</div>
+          <div class="hud-met" id="hud-met"></div>
+          <div class="hud-fase" id="hud-fase"></div>
+          <dl class="hud-datos" id="hud-datos"></dl>
+        </div>
+        <ul class="leyenda" id="leyenda"></ul>
+
+        <div class="ejecutando" id="ejecutando" hidden>
+          <span class="giro" aria-hidden="true"></span>
+          <span id="ejecutando-texto">Ejecutando en GMAT…</span>
+          <span id="ejecutando-tiempo" class="ejecutando-tiempo"></span>
+          <button id="btn-cancelar" class="btn btn-fantasma" type="button">Cancelar</button>
+        </div>
+
+        <div class="aviso-centro" id="aviso-vacio" hidden>
+          <p id="aviso-vacio-texto">Aún no has ejecutado esta misión.</p>
+          <button id="btn-ejecutar-vacio" class="btn btn-primario" type="button"><svg><use href="#i-ejecutar"/></svg><span>Ejecutar en GMAT</span></button>
+        </div>
+
+        <div class="linea-tiempo" id="linea-tiempo">
+          <span class="lt-fecha" id="lt-inicio">—</span>
+          <div class="lt-pista">
+            <div class="lt-eventos" id="lt-eventos"></div>
+            <input id="lt-slider" type="range" min="0" max="1000" step="1" value="0" aria-label="Instante de la simulación">
+          </div>
+          <span class="lt-fecha" id="lt-fin">—</span>
+        </div>
+      </section>
+
+      <aside class="panel" id="panel" aria-label="Resultados">
+        <button id="btn-panel" class="panel-asa" type="button" aria-label="Ocultar resultados" aria-expanded="true">
+          <svg><use href="#i-panel"/></svg>
+        </button>
+        <div class="panel-cuerpo" id="panel-cuerpo"></div>
+      </aside>
     </div>
   </div>
 
-  <script>
-    const form = document.getElementById("sim-form");
-    const btn = document.getElementById("run-btn");
-    const statusBox = document.getElementById("status");
-    const resultsBox = document.getElementById("results");
-    const scriptOut = document.getElementById("script-out");
-    const reportTable = document.getElementById("report-table");
+  <dialog id="dlg-script" class="dialogo dialogo-script">
+    <header>
+      <h2 id="dlg-script-titulo">Script ejecutado</h2>
+      <div class="dialogo-acciones">
+        <button id="btn-copiar-script" class="btn btn-fantasma" type="button">Copiar</button>
+        <button class="btn-icono" type="button" data-cerrar aria-label="Cerrar"><svg><use href="#i-cerrar"/></svg></button>
+      </div>
+    </header>
+    <pre id="dlg-script-texto"></pre>
+  </dialog>
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      btn.disabled = true;
-      btn.textContent = "Ejecutando en GMAT...";
-      statusBox.className = "box";
-      statusBox.textContent = "Generando script, validando y ejecutando en MCP-GMAT...";
-      resultsBox.classList.add("hidden");
+  <div id="toast" class="toast" role="alert" hidden>
+    <p id="toast-texto"></p>
+    <button class="btn-icono" type="button" id="toast-cerrar" aria-label="Cerrar aviso"><svg><use href="#i-cerrar"/></svg></button>
+  </div>
 
-      const payload = Object.fromEntries(new FormData(form).entries());
-
-      try {
-        const res = await fetch("/api/simulate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-
-        if (data.script_content) {
-          scriptOut.textContent = data.script_content;
-          resultsBox.classList.remove("hidden");
-        }
-
-        if (!data.ok) {
-          statusBox.className = "box err";
-          statusBox.textContent = "Error: " + (data.error || "Fallo al ejecutar GMAT.");
-          reportTable.innerHTML = "";
-          return;
-        }
-
-        statusBox.className = "box ok";
-        statusBox.textContent =
-          `Simulación completada en ${data.elapsed_sec} s ` +
-          `(perfil ${data.profile}, ${data.report.total_rows} puntos calculados).`;
-
-        renderTable(data.report.columns, data.report.rows);
-      } catch (err) {
-        statusBox.className = "box err";
-        statusBox.textContent = "Error de conexión con el servidor local: " + err.message;
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Crear y ejecutar simulación";
-      }
-    });
-
-    function renderTable(columns, rows) {
-      if (!columns || !columns.length) {
-        reportTable.innerHTML = "";
-        return;
-      }
-      const head = "<tr>" + columns.map(c => `<th>${c.replace(/^Sat\.(EarthMJ2000Eq\.|Earth\.)?/, "")}</th>`).join("") + "</tr>";
-      const body = rows.map(r =>
-        "<tr>" + columns.map(c => {
-          const v = r[c];
-          return `<td>${typeof v === "number" ? v.toFixed(4) : v}</td>`;
-        }).join("") + "</tr>"
-      ).join("");
-      reportTable.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
-    }
-  </script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

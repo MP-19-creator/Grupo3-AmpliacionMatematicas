@@ -7,7 +7,21 @@ Implementación mínima del propagador GBS en C++17 para compilar `GBS.dll` y se
 - `GBS.hpp` — Núcleo matemático puro del profesor (`modified_midpoint`, `richardson_extrapolation`, `gbs_step_adaptive`).
 - `GBS_plugin.cpp` — Plugin completo para GMAT (`GBS : public Integrator`, `GBSFactory` y funciones `extern "C"`).
 
+## Control de paso
+
+`GBS_plugin.cpp` adapta el paso igual que los RungeKutta de GMAT: usa `Prop.Accuracy` como error **relativo** (el de `ODEModel::EstimateError`), rechaza y reduce el paso si se supera, y lo aumenta hasta `Prop.MaxStep` si sobra precisión. Los niveles de extrapolación (1..8) se cortan en cuanto converge. Se integra el incremento `U - U0` para que el redondeo del estado (~10⁶ km) no impida llegar a `Accuracy = 1e-12`.
+
+La versión anterior mantenía fijo el `InitialStepSize` (60 s) toda la propagación y siempre agotaba los 8 niveles: la misión Europa (~años) necesitaba millones de pasos y no terminaba.
+
 ## Compilar `GBS.dll` (MSVC x64 Release)
+
+Forma rápida (requiere Visual Studio Build Tools con C++ y las cabeceras de `GMAT-src-R2026a.tar.gz`); deja el resultado en `<GMAT>\plugins\GBS.dll`, siendo `<GMAT>` la carpeta que contiene este repositorio:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File pei2completo\03_gbs_cpp_dll\build_gbs.ps1 -GmatSrc C:\ruta\GMAT-R2026a
+```
+
+Forma manual:
 
 Con Visual Studio Build Tools (`vcvars64.bat`), cabeceras de GMAT R2026a en `C:\Users\xmari\Downloads\gmat-src-R2026a` y las `.lib` generadas desde `libGmatBase.dll` / `libGmatUtil.dll` en `%TEMP%\gbs_gmat_build`:
 
