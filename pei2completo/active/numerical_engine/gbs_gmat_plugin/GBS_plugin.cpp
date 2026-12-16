@@ -260,9 +260,15 @@ public:
    }
 };
 
+#ifdef _WIN32
+#define GBS_EXPORT __declspec(dllexport)
+#else
+#define GBS_EXPORT __attribute__((visibility("default")))
+#endif
+
 extern "C"
 {
-   __declspec(dllexport) Integer GetFactoryCount() { return 1; }
-   __declspec(dllexport) Factory *GetFactoryPointer(Integer index) { return (index == 0) ? new GBSFactory() : nullptr; }
-   __declspec(dllexport) void SetMessageReceiver(MessageReceiver *mr) { MessageInterface::SetMessageReceiver(mr); }
+   GBS_EXPORT Integer GetFactoryCount() { return 1; }
+   GBS_EXPORT Factory *GetFactoryPointer(Integer index) { return (index == 0) ? new GBSFactory() : nullptr; }
+   GBS_EXPORT void SetMessageReceiver(MessageReceiver *mr) { MessageInterface::SetMessageReceiver(mr); }
 }

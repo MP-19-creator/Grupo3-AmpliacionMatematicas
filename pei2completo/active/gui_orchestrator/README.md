@@ -44,7 +44,7 @@ Ratón en la escena 3D: arrastrar gira, rueda acerca o aleja, botón derecho des
 - **Customize**: se genera un `.script` nuevo (el de siempre, con época, latitud, longitud y altitud añadidas al `ReportFile` para la traza).
 - **Júpiter**: se ejecuta `active/space_physics/Mision_Europa_congelada.script` **sin modificarlo en disco**. Sobre una copia en memoria solo se cambia:
   - `Type` de los tres propagadores por el elegido en la barra;
-  - la ruta de los `ReportFile` a `%TEMP%\pei2_interfaz\...` (GMAT falla con rutas no ASCII);
+  - la ruta de los `ReportFile` a `%TEMP%\pei2_interfaz\...` (GMAT falla con rutas no ASCII; si `%TEMP%` las tiene, usa `C:\Users\Public\pei2_tmp` o `PEI2_TMP`);
   - se añade un `ReportFile` de solo lectura (`PEI2_Vis`) con la posición de la sonda respecto al Sol, la Tierra, Júpiter y Europa para la escena 3D. Si GMAT no lo aceptara, se repite sin él y se dibujan Tierra, Júpiter y Europa con efemérides aproximadas (aparece un aviso).
 
   Una ejecución alimenta las dos vistas: la transferencia muestra la fase heliocéntrica y la observación de Europa la fase joviana.

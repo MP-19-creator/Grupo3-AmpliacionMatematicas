@@ -15,25 +15,26 @@ La versión anterior mantenía fijo el `InitialStepSize` (60 s) toda la propagac
 
 ## Compilar `GBS.dll` (MSVC x64 Release)
 
-Forma rápida (requiere Visual Studio Build Tools con C++ y las cabeceras de `GMAT-src-R2026a.tar.gz`); deja el resultado en `<GMAT>\plugins\GBS.dll` detectando automáticamente `<GMAT>` desde `%LOCALAPPDATA%\gmat-mcp\config.toml` (o pasando `-GmatDir`):
+Requisitos:
+
+- Visual Studio 2019/2022 (Build Tools, Community, Professional o Enterprise) con la carga de trabajo «Desarrollo para el escritorio con C++». El script localiza `vcvars64.bat` con `vswhere`, sea cual sea la edición.
+- Las cabeceras de GMAT R2026a: descomprime `GMAT-src-R2026a.tar.gz` (SourceForge) en cualquier carpeta, `<GMAT_SRC>`. Solo se usan `src\base` y `src\gmatutil`.
+- GMAT R2026a instalado en una ruta **sin acentos**, `<GMAT>`, y configurado en MCP-GMAT (`python -m gmat_mcp.cli init --root "<GMAT>"`).
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File pei2completo\active\numerical_engine\gbs_gmat_plugin\build_gbs.ps1 -GmatSrc C:\Users\xmari\Downloads\gmat-src-R2026a
+powershell -ExecutionPolicy Bypass -File pei2completo\active\numerical_engine\gbs_gmat_plugin\build_gbs.ps1 -GmatSrc "<GMAT_SRC>"
 ```
 
-Forma manual:
+El script hace todo: genera `libGmatBase.lib` y `libGmatUtil.lib` a partir de las DLL de `<GMAT>\bin` (`dumpbin` + `lib`), compila `GBS_plugin.cpp` y deja `<GMAT>\plugins\GBS.dll`. `<GMAT>` se toma de `%LOCALAPPDATA%\gmat-mcp\config.toml`; para otra instalación, añade `-GmatDir "<GMAT>"`.
 
-Con Visual Studio Build Tools (`vcvars64.bat`), cabeceras de GMAT R2026a en `C:\Users\xmari\Downloads\gmat-src-R2026a` y las `.lib` generadas desde `libGmatBase.dll` / `libGmatUtil.dll` en `%TEMP%\gbs_gmat_build`:
-
-```powershell
-$inc = (Get-ChildItem C:\Users\xmari\Downloads\gmat-src-R2026a\src\base, C:\Users\xmari\Downloads\gmat-src-R2026a\src\gmatutil -Directory -Recurse).FullName | ForEach-Object { "/I`"$_`"" }
-cmd /c "call `"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /MD /EHsc /std:c++17 /LD /wd4251 /D_DYNAMICLINK /DWIN32 /D_WINDOWS /DUNICODE /D_UNICODE /DNOMINMAX /DNDEBUG /Fo`"$env:TEMP\gbs_gmat_build\\`" /Fe`"C:\Users\xmari\Downloads\gmat-win-R2026a\plugins\GBS.dll`" $inc pei2completo\active\numerical_engine\gbs_gmat_plugin\GBS_plugin.cpp /link `"$env:TEMP\gbs_gmat_build\libGmatBase.lib`" `"$env:TEMP\gbs_gmat_build\libGmatUtil.lib`""
-```
+Si no tienes Visual Studio, puedes copiar el `GBS.dll` de un compañero (misma versión de GMAT, R2026a x64) en `<GMAT>\plugins\`.
 
 ## Registro en GMAT
 
-Añadir en `C:\Users\xmari\Downloads\gmat-win-R2026a\bin\gmat_startup_file.txt`:
+Añadir en `<GMAT>\bin\gmat_startup_file.txt`:
 
 ```text
 PLUGIN                  = ../plugins/GBS
 ```
+
+Sin estos dos pasos, la interfaz web muestra «GBS (plugin no instalado)» y no deja ejecutar con GBS (sí ver los resultados guardados).

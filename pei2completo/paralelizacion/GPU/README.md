@@ -32,12 +32,12 @@ GMAT (MCP) ──efemérides Tierra/Júpiter──► GPU: Lambert de N celdas �
 ## Requisitos (una sola vez)
 
 ```powershell
-conda install -n muse -c conda-forge cupy "pydantic>=2.12" "platformdirs>=4" "mcp>=2" pywin32
+conda install -n <tu_entorno> -c conda-forge cupy "pydantic>=2.12" "platformdirs>=4" "mcp>=2" pywin32
 python -m gmat_mcp.cli init --root "C:\ruta\SIN\acentos\gmat-win-R2026a"     # desde pei2completo/MCP-GMAT con PYTHONPATH=src
 python -m gmat_mcp.cli doctor
 ```
 
-- **GMAT tiene que estar en una ruta sin acentos ni `º`**. Con la ruta de OneDrive de la UPM («Politécnica») el worker de GMAT revienta al arrancar (access violation). Por eso el código escribe los ficheros de GMAT en `%TEMP%`.
+- **GMAT tiene que estar en una ruta sin acentos ni `º`**. Con la ruta de OneDrive de la UPM («Politécnica») el worker de GMAT revienta al arrancar (access violation). Por eso el código escribe los ficheros de GMAT en `%TEMP%`; si tu `%TEMP%` también tiene acentos o `ñ` (usuario `José`...), usa `C:\Users\Public\pei2_tmp` o la carpeta que indiques en la variable de entorno `PEI2_TMP`.
 - CuPy necesita las cabeceras CUDA del entorno conda. `comun.py` define `CUDA_PATH` solo si no existe.
 - Sin GPU, todo funciona en CPU (`--dispositivo cpu`).
 

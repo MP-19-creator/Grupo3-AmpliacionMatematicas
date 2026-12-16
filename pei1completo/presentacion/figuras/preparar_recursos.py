@@ -9,7 +9,7 @@ import fitz
 from PIL import Image
 
 aqui = os.path.dirname(os.path.abspath(__file__))
-logos = r"C:\Users\igper\.claude\MUSE_plantilla_memoria\memoria\logos"
+logos = os.path.join(aqui, "logos")
 salida = os.path.join(aqui, "recursos")
 os.makedirs(salida, exist_ok=True)
 

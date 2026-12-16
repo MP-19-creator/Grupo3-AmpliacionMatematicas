@@ -24,3 +24,6 @@ __pycache__/
 
 # Node
 node_modules/
+
+# Entorno local de cada uno (no compartir rutas personales)
+.env

@@ -51,7 +51,7 @@ const T = {
 T.loadPptxgen = function () {
   try { return require("pptxgenjs"); } catch (err) {
     try { return require(path.join(__dirname, "node_modules", "pptxgenjs")); }
-    catch (err2) { return require("C:\\Users\\igper\\.claude\\skills\\ppt\\node_modules\\pptxgenjs"); }
+    catch (err2) { return require(path.join(require("os").homedir(), ".claude", "skills", "ppt", "node_modules", "pptxgenjs")); }
   }
 };
 module.exports = T;

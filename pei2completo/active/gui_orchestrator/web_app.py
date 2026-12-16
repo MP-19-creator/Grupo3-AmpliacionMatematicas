@@ -597,6 +597,34 @@ def _gmat_root(profile_id=None):
         return None
 
 
+def gbs_instalado(gmat_root=None):
+    """(ok, motivo): el propagador GBS es un plugin propio (GBS.dll) que no viene con GMAT."""
+    root = Path(gmat_root) if gmat_root is not None else _gmat_root()
+    if root is None:
+        return False, "No hay perfil de MCP-GMAT (python -m gmat_mcp.cli init --root <GMAT>)."
+    if not (root / "plugins" / "GBS.dll").is_file():
+        return False, (f"Falta {root / 'plugins' / 'GBS.dll'}. Compílalo con "
+                       "pei2completo/active/numerical_engine/gbs_gmat_plugin/build_gbs.ps1 o copia el de un compañero.")
+    startup = root / "bin" / "gmat_startup_file.txt"
+    try:
+        registrado = re.search(r"^\s*PLUGIN\s*=\s*\S*[\\/]GBS\s*$", startup.read_text(errors="replace"),
+                               flags=re.M | re.I)
+    except OSError:
+        registrado = None
+    if not registrado:
+        return False, f"GBS.dll no está registrado: añade 'PLUGIN = ../plugins/GBS' en {startup}."
+    return True, None
+
+
+def _comprobar_propagador(propagador):
+    if propagador not in PROPAGADORES:
+        raise ValueError(f"Propagador no permitido: {propagador}")
+    if propagador == "GBS":
+        ok, motivo = gbs_instalado()
+        if not ok:
+            raise ValueError(f"GBS no está disponible en este GMAT. {motivo}")
+
+
 def preparar_script(texto, carpeta, propagador=None, inyectar_vis=False, gmat_root=None):
     """Copia en memoria del script: propagador elegido, rutas SPICE portables, ReportFile en `carpeta` e informe 3D."""
     carpeta = Path(carpeta)
@@ -644,11 +672,29 @@ def preparar_script(texto, carpeta, propagador=None, inyectar_vis=False, gmat_ro
     return texto, rutas
 
 
+def temp_ascii():
+    """Carpeta temporal sin caracteres no ASCII (GMAT R2026a falla con ellas, p. ej. C:\\Users\\José\\...).
+
+    Orden: variable PEI2_TMP, %TEMP%, C:\\Users\\Public\\pei2_tmp, C:\\pei2_tmp.
+    """
+    candidatos = [os.environ.get("PEI2_TMP"), tempfile.gettempdir(),
+                  Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "pei2_tmp",
+                  Path(os.environ.get("SystemDrive", "C:") + os.sep) / "pei2_tmp"]
+    for c in candidatos:
+        if not c or not str(c).isascii():
+            continue
+        try:
+            Path(c).mkdir(parents=True, exist_ok=True)
+            return Path(c)
+        except OSError:
+            continue
+    raise RuntimeError("No hay carpeta temporal sin acentos donde GMAT pueda escribir: "
+                       "define la variable de entorno PEI2_TMP (p. ej. C:\\pei2_tmp).")
+
+
 def _carpeta_trabajo(nombre):
-    """Carpeta en %TEMP% (GMAT R2026a falla con rutas no ASCII). Conserva solo las 3 últimas por misión."""
-    base = Path(tempfile.gettempdir()) / "pei2_interfaz"
-    if not str(base).isascii():
-        raise RuntimeError(f"La carpeta temporal {base} tiene caracteres no ASCII; GMAT no podrá escribir ahí.")
+    """Carpeta temporal ASCII para GMAT. Conserva solo las 3 últimas por misión."""
+    base = temp_ascii() / "pei2_interfaz"
     base.mkdir(parents=True, exist_ok=True)
     previas = sorted(base.glob(f"{nombre}_*"), key=lambda p: p.stat().st_mtime)
     for vieja in previas[:-2]:
@@ -683,11 +729,31 @@ def _texto_error(error):
     return str(error)
 
 
+def _errores_engine_log(data_dir, desde):
+    """Líneas '**** ERROR ****' del engine.log de GMAT más reciente (el log nativo solo trae el traceback de Python)."""
+    try:
+        logs = [p for p in Path(data_dir).glob("sessions/*/workers/*/logs/engine.log") if p.stat().st_mtime >= desde]
+    except OSError:
+        return []
+    if not logs:
+        return []
+    texto = max(logs, key=lambda p: p.stat().st_mtime).read_text(errors="replace")
+    errores = []
+    for m in re.finditer(r"\*\*\*\* ERROR \*\*\*\*\s*(.*?)(?:\n\s*in line:\s*\n\s*\"([^\"]*)\")?\n", texto):
+        msg = re.sub(r"^.*?Interpreter Exception: .*?\.script: ", "", m.group(1).strip())
+        errores.append(msg + (f" (línea {m.group(2).strip()})" if m.group(2) else ""))
+    return errores[-5:]
+
+
 def _resumir_detalles(detalles, limite=1500):
     if isinstance(detalles, dict):
         diag = detalles.get("diagnostics")
         if isinstance(diag, dict) and diag.get("text"):
             return "Log de GMAT: ..." + str(diag["text"])[-limite:]
+        if isinstance(diag, dict) and diag.get("encoding") == "base64" and diag.get("content"):
+            import base64
+            texto = base64.b64decode(diag["content"]).decode("utf-8", errors="replace").strip()
+            return "Log nativo: ..." + texto[-limite:]
     texto = str(detalles)
     return texto if len(texto) <= limite else texto[:limite] + " ..."
 
@@ -721,7 +787,7 @@ async def ejecutar_script_gmat(script, *, profile_id=None, timeout=None, aviso=N
     if timeout is not None:
         timeout = min(float(timeout), float(config.server.run_timeout))
     manager, sesion, t_ejec = Manager(config), None, None
-    t0 = time.perf_counter()
+    t0, t_inicio = time.perf_counter(), time.time() - 1
     try:
         etapa(f"Arrancando GMAT (perfil {perfil})")
         sesion = (await manager.create_session(perfil))["session_id"]
@@ -748,7 +814,11 @@ async def ejecutar_script_gmat(script, *, profile_id=None, timeout=None, aviso=N
         elif not res["ok"]:
             res["error"] = f"GMAT terminó con estado '{estado}': {_texto_error(run.get('error'))}"
     except GmatError as exc:
-        detalles = f" | {_resumir_detalles(exc.details)}" if exc.details else ""
+        errores = _errores_engine_log(config.server.data_dir, t_inicio)
+        if errores:  # el motivo real (p. ej. "GBS" is an invalid value for field "Type") está en engine.log
+            detalles = " | GMAT: " + " · ".join(errores)
+        else:
+            detalles = f" | {_resumir_detalles(exc.details)}" if exc.details else ""
         res.update(error=f"[{exc.code}] {exc}{detalles}", codigo=exc.code)
     finally:
         if sesion:
@@ -830,7 +900,7 @@ def procesar_custom(report_path, p):
 async def simular_custom(profile_id=None, max_rows=40, aviso=None, cancelado=None, **params):
     """Genera el .script, lo ejecuta en GMAT y devuelve el resultado (formato antiguo + datos de la vista)."""
     p = {**DEFAULTS, **{k: v for k, v in params.items() if v is not None}}
-    with tempfile.TemporaryDirectory(prefix="gmat_sim_") as tmp_dir:
+    with tempfile.TemporaryDirectory(prefix="gmat_sim_", dir=temp_ascii()) as tmp_dir:
         report_path = Path(tmp_dir) / "orbit_report.txt"
         script = build_script(report_path, **p)
         res = await ejecutar_script_gmat(script, profile_id=profile_id, aviso=aviso, cancelado=cancelado)
@@ -1282,9 +1352,13 @@ def vista_previa_europa():
 # ---------------------------------------------------------------------------
 
 def estado_sistema():
+    gbs_ok, gbs_motivo = gbs_instalado()
     out = {
         "ok": True,
-        "propagadores": [{"valor": k, "etiqueta": v} for k, v in PROPAGADORES.items()],
+        # GBS sigue seleccionable para ver resultados guardados aunque no se pueda ejecutar aquí
+        "propagadores": [{"valor": k, "etiqueta": v if k != "GBS" or gbs_ok else "GBS (plugin no instalado)"}
+                         for k, v in PROPAGADORES.items()],
+        "gbs": {"ok": gbs_ok, "motivo": gbs_motivo},
         "defaults": {k: v for k, v in DEFAULTS.items()},
         "scripts": {"mision_europa": SCRIPT_MISION_EUROPA.is_file()},
         "cache": listar_cache(),
@@ -1368,8 +1442,7 @@ class Ocupado(Exception):
 def lanzar_trabajo(datos):
     mision = str(datos.get("mision", "custom"))
     propagador = str(datos.get("propagador", "RungeKutta89")).strip()
-    if propagador not in PROPAGADORES:
-        raise ValueError(f"Propagador no permitido: {propagador}")
+    _comprobar_propagador(propagador)
     if mision == "custom":
         params = _validar_custom(datos.get("params") or {})
         objetivo, kwargs, canal = _tarea_custom, {"propagador": propagador, "params": params}, "gmat"
@@ -1526,8 +1599,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = self._leer_json()
                 params = _validar_custom(data)
                 propagador = str(data.get("propagator", "RungeKutta89")).strip()
-                if propagador not in PROPAGADORES:
-                    raise ValueError(f"Propagador no permitido: {propagador}")
+                _comprobar_propagador(propagador)
                 result = run_simulation(propagator=propagador, **params)
                 return self._send_json(result, status=200 if result["ok"] else 500)
             return self._send_json({"ok": False, "error": "Ruta no encontrada"}, status=404)
@@ -1623,10 +1695,8 @@ def ruta_gmat(path):
 
 def dir_trabajo_gmat(nombre):
     """Carpeta de trabajo para los ficheros que escribe GMAT. GMAT (R2026a) falla con rutas con
-    caracteres no ASCII (acentos de OneDrive), asi que se usa el directorio temporal del sistema."""
-    d = Path(tempfile.gettempdir()) / "pei2_gpu_gmat" / nombre
-    if not str(d).isascii():
-        raise RuntimeError(f"La carpeta temporal {d} tiene caracteres no ASCII; GMAT no podra escribir ahi")
+    caracteres no ASCII (acentos de OneDrive), asi que se usa una carpeta temporal ASCII."""
+    d = temp_ascii() / "pei2_gpu_gmat" / nombre
     d.mkdir(parents=True, exist_ok=True)
     return d
 
