@@ -10,10 +10,10 @@ Flujo:
   5. Figura del porkchop y ficheros de resultados en resultados/.
 
 Uso (desde la raiz del repo):
-  python pei2completo/05_paralelizacion_gpu/porkchop.py                       # solo GPU, malla de Rubén
-  python pei2completo/05_paralelizacion_gpu/porkchop.py --gmat propagar       # + validar todo en GMAT
-  python pei2completo/05_paralelizacion_gpu/porkchop.py --gmat refinar --muestra 200
-  python pei2completo/05_paralelizacion_gpu/porkchop.py --paso-salida 0.5 --paso-llegada 0.5   # malla fina
+  python pei2completo/paralelizacion/GPU/porkchop.py                       # solo GPU, malla de Rubén
+  python pei2completo/paralelizacion/GPU/porkchop.py --gmat propagar       # + validar todo en GMAT
+  python pei2completo/paralelizacion/GPU/porkchop.py --gmat refinar --muestra 200
+  python pei2completo/paralelizacion/GPU/porkchop.py --paso-salida 0.5 --paso-llegada 0.5   # malla fina
 """
 
 import argparse

@@ -1,6 +1,6 @@
 """Propagacion por lotes de N trayectorias en GPU con el esquema GBS del curso.
 
-Es la misma formulacion de 01_matematica_gbs/GBS.py (punto medio modificado de Gragg + extrapolacion de
+Es la misma formulacion de active/numerical_engine/GBS.py (punto medio modificado de Gragg + extrapolacion de
 Richardson en h^2 con la secuencia armonica), pero con el estado de todas las trayectorias en una
 matriz (N, 6) y escrita con `xp` (NumPy o CuPy): cada evaluacion de F(U) calcula las N aceleraciones a
 la vez en la GPU.
@@ -9,15 +9,9 @@ Como cada celda del porkchop tiene un tiempo de vuelo distinto, se integra en ti
 tau = t / TOF en [0, 1]:  dU/dtau = TOF * F(U). Asi todas las trayectorias dan los mismos pasos.
 """
 
-import comun  # noqa: F401  (anade 01_matematica_gbs al sys.path)
+import comun  # noqa: F401  (anade active/* al sys.path)
 from GBS import mesh_refinement, richardson_extrapolation   # reutilizadas tal cual de GBS.py
-
-
-def F_kepler(xp, U, mu):
-    """Problema de dos cuerpos heliocentrico (solo el Sol, como PropPk_ForceModel del porkchop)."""
-    r, v = U[:, :3], U[:, 3:]
-    r3 = xp.linalg.norm(r, axis=1, keepdims=True) ** 3
-    return xp.concatenate([v, -mu * r / r3], axis=1)
+from kepler import F_kepler  # noqa: F401  (movida a active/space_physics/kepler.py)
 
 
 def gbs_paso_lote(xp, F, U1, h, N_levels):

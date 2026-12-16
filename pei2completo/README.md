@@ -9,16 +9,24 @@ Base limpia y modular para automatizar simulaciones orbitales en **NASA GMAT** r
 
 ## Estructura de `pei2completo/`
 
-| Carpeta | Contenido | Estado |
-| :--- | :--- | :--- |
-| `ArchivosNecesarios/` | Enunciado, rúbrica e hitos oficiales de la PEI2. | Intacto |
-| `MCP-GMAT/` | Servidor MCP oficial para NASA GMAT (reutilizado sin modificar). | Intacto |
-| `01_matematica_gbs/` | Formulación matemática e implementación del propagador GBS en Python (`GBS.py`). | **Implementado** |
-| `02_interfaz/` | Generador de `.script` + ejecución vía `MCP-GMAT` + web simple (`index.html`). | **Implementado** |
-| `03_gbs_cpp_dll/` | Portado de `GBS.py` → `GBS.hpp` + `GBS_plugin.cpp` → `GBS.dll` para integrarlo como propagador en GMAT. | **Implementado** |
-| `04_esfuerzo_computacional/` | Comparativa de esfuerzo computacional (tiempo, pasos, precisión) entre propagadores. | Pendiente |
-| `05_paralelizacion_gpu/` | Porkchop Tierra–Júpiter en GPU (Lambert + GBS con CuPy y kernel CUDA propio) y validación/refinado en GMAT con varias sesiones MCP-GMAT en paralelo. | **Implementado** |
+```text
+pei2completo/
+  ArchivosNecesarios/   MCP-GMAT/            (sin tocar)
+  active/
+    space_physics/      kepler.py, Europa_Porkchop.script, Mision_Europa_congelada.script
+    numerical_engine/   GBS.py, README.md
+      gbs_gmat_plugin/  GBS.hpp, GBS_plugin.cpp, build_gbs.ps1, Guia_Visual_GBS_GMAT_v2.pdf, README.md
+    gui_orchestrator/   web_app.py, index.html, style.css, app.js,
+                        assets/, vendor/, resultados/, README.md
+  paralelizacion/       README.md
+    GPU/                comun.py, lambert_gpu.py, propagacion_gpu.py, efemerides_gmat.py,
+                        gmat_paralelo.py, porkchop.py, README.md, resultados/ (porkchop_*, efemerides_gmat.npz)
+    CPU/                gmat_cpu.py, README.md
+  esfuerzo_computacional/  comparativa.py, README.md, resultados/
+  tests/                README.md, test_gbs.py, test_gpu.py, benchmark_paralelizacion.py,
+                        resultados/ (benchmark.png, benchmark_gpu.csv, benchmark_gmat.csv)
+```
 
 ## Inicio rápido
 
-Consulta [02_interfaz/README.md](02_interfaz/README.md) para lanzar una simulación desde consola o abrir la web simple.
+Consulta [active/gui_orchestrator/README.md](active/gui_orchestrator/README.md) para lanzar una simulación desde consola o abrir la interfaz web.

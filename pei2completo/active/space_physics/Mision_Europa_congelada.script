@@ -22,7 +22,7 @@
 
 Create Moon Europa;
 Europa.NAIFId = 502;
-Europa.OrbitSpiceKernelName = {'C:\Users\ruben\Downloads\gmat-win-R2026a\data\planetary_ephem\spk\jup365.bsp'};
+Europa.OrbitSpiceKernelName = {'../data/planetary_ephem/spk/jup365.bsp'};
 Europa.OrbitColor = Tan;
 Europa.TargetColor = DarkGray;
 Europa.EquatorialRadius = 1560.8;
@@ -49,7 +49,7 @@ Europa.3DModelScale = 10;
 
 Create Moon Io;
 Io.NAIFId = 501;
-Io.OrbitSpiceKernelName = {'C:\Users\ruben\Downloads\gmat-win-R2026a\data\planetary_ephem\spk\jup365.bsp'};
+Io.OrbitSpiceKernelName = {'../data/planetary_ephem/spk/jup365.bsp'};
 Io.OrbitColor = Tan;
 Io.TargetColor = DarkGray;
 Io.EquatorialRadius = 1821.5;
@@ -76,7 +76,7 @@ Io.3DModelScale = 10;
 
 Create Moon Ganimedes;
 Ganimedes.NAIFId = 503;
-Ganimedes.OrbitSpiceKernelName = {'C:\Users\ruben\Downloads\gmat-win-R2026a\data\planetary_ephem\spk\jup365.bsp'};
+Ganimedes.OrbitSpiceKernelName = {'../data/planetary_ephem/spk/jup365.bsp'};
 Ganimedes.OrbitColor = Tan;
 Ganimedes.TargetColor = DarkGray;
 Ganimedes.EquatorialRadius = 2631.2;
@@ -103,7 +103,7 @@ Ganimedes.3DModelScale = 10;
 
 Create Moon Calisto;
 Calisto.NAIFId = 504;
-Calisto.OrbitSpiceKernelName = {'C:\Users\ruben\Downloads\gmat-win-R2026a\data\planetary_ephem\spk\jup365.bsp'};
+Calisto.OrbitSpiceKernelName = {'../data/planetary_ephem/spk/jup365.bsp'};
 Calisto.OrbitColor = Tan;
 Calisto.TargetColor = DarkGray;
 Calisto.EquatorialRadius = 2410.3;

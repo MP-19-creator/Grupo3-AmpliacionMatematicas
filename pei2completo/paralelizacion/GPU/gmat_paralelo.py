@@ -1,7 +1,7 @@
 """Validacion/refinado en GMAT de las celdas del porkchop calculadas en GPU, repartidas entre varias
 sesiones de MCP-GMAT que corren a la vez (cada sesion es un proceso GMAT independiente).
 
-Se usa el mismo modelo que fisica_GMAT/Europa_Porkchop.script (Sol como unica masa puntual,
+Se usa el mismo modelo que active/space_physics/Europa_Porkchop.script (Sol como unica masa puntual,
 RungeKutta89 con Accuracy 1e-12, mismo DC y mismas tolerancias), pero sin continuacion entre celdas:
 cada celda parte de la semilla Δv que da el Lambert en GPU, asi las celdas son independientes y se
 pueden repartir entre sesiones.

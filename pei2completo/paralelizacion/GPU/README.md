@@ -1,6 +1,6 @@
 # 05 — Paralelización en GPU + GMAT vía MCP en paralelo
 
-Hito 7.6 («Parallel programming with GPUs»), aplicado al porkchop Tierra–Júpiter de la misión Europa (`fisica_GMAT/Europa_Porkchop.script`).
+Hito 7.6 («Parallel programming with GPUs»), aplicado al porkchop Tierra–Júpiter de la misión Europa (`active/space_physics/Europa_Porkchop.script`).
 
 ## Idea
 
@@ -20,14 +20,14 @@ GMAT (MCP) ──efemérides Tierra/Júpiter──► GPU: Lambert de N celdas �
 
 | Fichero | Qué hace |
 | :--- | :--- |
-| `comun.py` | Backend NumPy/CuPy y ejecución de scripts GMAT en K sesiones MCP-GMAT simultáneas (`ejecutar_scripts_gmat`). |
+| `comun.py` | Backend NumPy/CuPy y reexportación del ejecutor MCP-GMAT de `active/gui_orchestrator/web_app.py` (`ejecutar_scripts_gmat`). |
 | `efemerides_gmat.py` | Saca de GMAT los estados heliocéntricos (SunEc) de la Tierra y Júpiter con paso de 1 día, y μ☉ (3.ª ley de Kepler con a y T de GMAT). Interpolación de Hermite en GPU. Caché en `resultados/efemerides_gmat.npz`. |
 | `lambert_gpu.py` | Lambert vectorizado (variable universal, bisección con número fijo de iteraciones, 0 revoluciones, prógrado). Mismo código en CPU y GPU. |
-| `propagacion_gpu.py` | GBS en lote: versión vectorizada (`propagar_lote`, reutiliza `richardson_extrapolation` de `01_matematica_gbs/GBS.py`) y **kernel CUDA propio con un hilo por trayectoria** (`propagar_lote_kernel`). |
+| `propagacion_gpu.py` | GBS en lote: versión vectorizada (`propagar_lote`, reutiliza `richardson_extrapolation` de `active/numerical_engine/GBS.py` y `F_kepler` de `active/space_physics/kepler.py`) y **kernel CUDA propio con un hilo por trayectoria** (`propagar_lote_kernel`). |
 | `gmat_paralelo.py` | Genera scripts de GMAT por lotes con el mismo modelo, propagador y DC que el de Rubén, y los ejecuta en paralelo. Modos `propagar` (solo valida) y `refinar` (Target). |
 | `porkchop.py` | Programa principal: porkchop en GPU, figura, CSV y validación opcional en GMAT. |
-| `benchmark.py` | CPU frente a GPU para N = 2294 … 7·10⁵, y GMAT con 1, 2 y 4 sesiones. |
-| `test_gpu.py` | Pruebas: Lambert (Curtis, ej. 5.2), GBS en lote = `GBS.py`, CPU = GPU y que el Lambert propagado llega al objetivo. |
+| `../../tests/benchmark_paralelizacion.py` | CPU frente a GPU para N = 2294 … 7·10⁵, y GMAT con 1, 2 y 4 sesiones. |
+| `../../tests/test_gpu.py` | Pruebas: Lambert (Curtis, ej. 5.2), GBS en lote = `GBS.py`, CPU = GPU y que el Lambert propagado llega al objetivo. |
 
 ## Requisitos (una sola vez)
 
@@ -44,11 +44,11 @@ python -m gmat_mcp.cli doctor
 ## Uso (desde la raíz del repo)
 
 ```powershell
-python pei2completo/05_paralelizacion_gpu/test_gpu.py
-python pei2completo/05_paralelizacion_gpu/porkchop.py                          # porkchop en GPU (malla de Rubén)
-python pei2completo/05_paralelizacion_gpu/porkchop.py --gmat refinar --sesiones 4   # + DC de GMAT en todas las celdas
-python pei2completo/05_paralelizacion_gpu/porkchop.py --paso-salida 0.25 --paso-llegada 0.125   # 7·10^5 celdas
-python pei2completo/05_paralelizacion_gpu/benchmark.py
+python pei2completo/tests/test_gpu.py
+python pei2completo/paralelizacion/GPU/porkchop.py                          # porkchop en GPU (malla de Rubén)
+python pei2completo/paralelizacion/GPU/porkchop.py --gmat refinar --sesiones 4   # + DC de GMAT en todas las celdas
+python pei2completo/paralelizacion/GPU/porkchop.py --paso-salida 0.25 --paso-llegada 0.125   # 7·10^5 celdas
+python pei2completo/tests/benchmark_paralelizacion.py
 ```
 
 ## Resultados
@@ -61,7 +61,7 @@ Medido en un portátil con RTX 3050 Laptop (4 GB, float64) y GMAT R2026a.
 - C3 mínimo = 79,9 km²/s², con salida el 23/02/2031 y llegada el 17/03/2033 (TOF 753 d) y v∞ de llegada = 7,05 km/s.
 - **GMAT, modo `refinar`, las 2294 celdas con 4 sesiones: 842 s (14 min), frente a las ~1,5–2,5 h del script en serie.** Convergen las 2294/2294 (miss máximo en GMAT de 0,011 km). El DC acepta la semilla GPU sin iterar (2 propagaciones por celda: la nominal y la final). La Δv y la v∞ de GMAT coinciden con las de la GPU por debajo de 1e-4 m/s.
 
-**CPU frente a GPU** — `resultados/benchmark.png`, `benchmark_gpu.csv`
+**CPU frente a GPU** — `../../tests/resultados/benchmark.png`, `benchmark_gpu.csv`
 
 | N celdas | Lambert CPU | Lambert GPU | GBS CPU (NumPy) | GBS GPU vectorizado | GBS GPU kernel (1 hilo/trayectoria) |
 | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -1,8 +1,8 @@
-"""Pruebas de 05_paralelizacion_gpu (sin GMAT: no necesitan MCP-GMAT ni efemerides).
+"""Pruebas de paralelizacion/GPU (sin GMAT: no necesitan MCP-GMAT ni efemerides).
 
-    python -m pytest pei2completo/05_paralelizacion_gpu/test_gpu.py -v
+    python -m pytest pei2completo/tests/test_gpu.py -v
 o directamente:
-    python pei2completo/05_paralelizacion_gpu/test_gpu.py
+    python pei2completo/tests/test_gpu.py
 """
 
 import sys
@@ -10,10 +10,10 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "paralelizacion" / "GPU"))
 
 from comun import a_numpy, get_xp, gpu_disponible  # noqa: E402
-from GBS import gbs_step_fixed  # noqa: E402  (01_matematica_gbs, via comun)
+from GBS import gbs_step_fixed  # noqa: E402  (active/numerical_engine, via comun)
 from lambert_gpu import lambert  # noqa: E402
 from propagacion_gpu import F_kepler, propagar_lote, propagar_lote_kernel  # noqa: E402
 
@@ -52,7 +52,7 @@ def test_lambert_gbs_llega_al_objetivo():
 
 
 def test_gbs_lote_igual_que_gbs_py():
-    """El GBS vectorizado reproduce paso a paso gbs_step_fixed de 01_matematica_gbs/GBS.py."""
+    """El GBS vectorizado reproduce paso a paso gbs_step_fixed de active/numerical_engine/GBS.py."""
     r1, r2, tof = _casos_aleatorios(n=3)
     v1, _, _ = lambert(np, r1, r2, tof, MU_SOL)
     U0 = np.concatenate([r1, v1], axis=1)

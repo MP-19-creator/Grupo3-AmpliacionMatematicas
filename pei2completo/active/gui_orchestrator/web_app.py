@@ -6,20 +6,20 @@ Reúne lo que antes eran dos ficheros:
 
 Misiones
   * Customize : se genera un .script nuevo con los elementos keplerianos de la barra superior.
-  * Júpiter   : se ejecutan los scripts ya definidos en ../fisica_GMAT, sin modificarlos en disco.
+  * Júpiter   : se ejecutan los scripts ya definidos en ../space_physics, sin modificarlos en disco.
                 Al cargarlos solo se cambia (en memoria) el tipo de propagador elegido, la ruta de
                 los ReportFile (a %TEMP%, GMAT falla con rutas no ASCII) y se añade un ReportFile
                 de solo lectura con los estados que necesita la vista 3D.
                   - Mision_Europa_congelada.script -> transferencia Tierra-Júpiter + observación de Europa
                 El porkchop (v∞ de salida + JOI) se lee del ya calculado con Europa_Porkchop.script
-                en 05_paralelizacion_gpu/resultados.
+                en paralelizacion/GPU/resultados.
 
 Uso (desde la raíz del repositorio)
-    python pei2completo/02_interfaz/web_app.py                 # interfaz en http://127.0.0.1:8000
-    python pei2completo/02_interfaz/web_app.py --consola       # prueba rápida (antes: gmat_client.py)
-    python pei2completo/02_interfaz/web_app.py --consola --mision europa --propagador PrinceDormand78
+    python pei2completo/active/gui_orchestrator/web_app.py                 # interfaz en http://127.0.0.1:8000
+    python pei2completo/active/gui_orchestrator/web_app.py --consola       # prueba rápida (antes: gmat_client.py)
+    python pei2completo/active/gui_orchestrator/web_app.py --consola --mision europa --propagador PrinceDormand78
 
-Reutilización (p. ej. desde 04_esfuerzo_computacional)
+Reutilización (p. ej. desde tests/)
     from web_app import build_script, parse_report, run_simulation, run_mision_europa
 """
 
@@ -48,19 +48,22 @@ from urllib.parse import parse_qs, unquote, urlparse
 # ---------------------------------------------------------------------------
 
 AQUI = Path(__file__).resolve().parent
-PEI2 = AQUI.parent
+PEI2 = AQUI.parents[1]
 MCP_GMAT_SRC = PEI2 / "MCP-GMAT" / "src"
 if MCP_GMAT_SRC.is_dir() and str(MCP_GMAT_SRC) not in sys.path:
     sys.path.insert(0, str(MCP_GMAT_SRC))
 
 INDEX_FILE = AQUI / "index.html"
-FISICA_GMAT = PEI2 / "fisica_GMAT"
+FISICA_GMAT = PEI2 / "active" / "space_physics"
 SCRIPT_MISION_EUROPA = FISICA_GMAT / "Mision_Europa_congelada.script"
 PORKCHOP_CSV = (  # porkchop ya calculado (mismo mallado que Europa_Porkchop.script), por orden de preferencia
-    PEI2 / "05_paralelizacion_gpu" / "resultados" / "porkchop_gmat_refinar.csv",
-    PEI2 / "05_paralelizacion_gpu" / "resultados" / "porkchop_gpu.csv",
+    PEI2 / "paralelizacion" / "GPU" / "resultados" / "porkchop_gmat_refinar.csv",
+    PEI2 / "paralelizacion" / "GPU" / "resultados" / "porkchop_gpu.csv",
 )
 RESULTADOS = AQUI / "resultados"  # caché JSON de las últimas ejecuciones de la interfaz
+ESFUERZO_DIR = PEI2 / "esfuerzo_computacional"
+if ESFUERZO_DIR.is_dir() and str(ESFUERZO_DIR) not in sys.path:
+    sys.path.insert(0, str(ESFUERZO_DIR))
 
 PROPAGADORES = {  # valor de Prop.Type -> etiqueta en la interfaz
     "RungeKutta89": "RungeKutta89",
@@ -366,7 +369,7 @@ def build_script(report_path, extra_columnas=True, **params):
     p = {**DEFAULTS, **params}
     report_posix = Path(report_path).resolve().as_posix()
     columnas = ", ".join(COLUMNAS_CUSTOM + (COLUMNAS_CUSTOM_EXTRA if extra_columnas else ()))
-    return f"""% Script generado automaticamente desde 02_interfaz
+    return f"""% Script generado automaticamente desde active/gui_orchestrator
 Create Spacecraft Sat;
 Sat.DateFormat = UTCGregorian;
 Sat.Epoch = '{p["epoch"]}';
@@ -486,7 +489,7 @@ def leer_eventos_europa(path):
 
 
 # ---------------------------------------------------------------------------
-# Scripts predefinidos (fisica_GMAT): análisis y preparación en memoria
+# Scripts predefinidos (active/space_physics): análisis y preparación en memoria
 # ---------------------------------------------------------------------------
 
 _RE_CREATE = re.compile(r"^\s*Create\s+(\w+)\s+([^;%\n]+);", re.M)
@@ -569,7 +572,7 @@ def _bloque_visualizacion(texto, carpeta, nave="Sonda"):
     if len(columnas) == 1:
         return ""
     ruta = (Path(carpeta) / "pei2_vis.txt").as_posix()
-    return ("\n%---------- Anadido en memoria por 02_interfaz/web_app.py: estados para la vista 3D (solo lectura)\n"
+    return ("\n%---------- Anadido en memoria por active/gui_orchestrator/web_app.py: estados para la vista 3D (solo lectura)\n"
             "Create ReportFile PEI2_Vis;\n"
             "PEI2_Vis.SolverIterations = None;\n"
             f"PEI2_Vis.Filename = '{ruta}';\n"
@@ -583,10 +586,37 @@ def _bloque_visualizacion(texto, carpeta, nave="Sonda"):
             f"PEI2_Vis.Add = {{{', '.join(columnas)}}};\n\n")
 
 
-def preparar_script(texto, carpeta, propagador=None, inyectar_vis=False):
-    """Copia en memoria del script: propagador elegido, ReportFile en `carpeta` y, si se pide, informe 3D."""
+def _gmat_root(profile_id=None):
+    """Devuelve la carpeta raíz de GMAT del perfil activo en MCP-GMAT (o None si no hay perfil)."""
+    try:
+        load_config, _, _ = _importar_mcp()
+        config = load_config()
+        if not config.profiles:
+            return None
+        perfil = profile_id or next(iter(config.profiles))
+        prof = config.profiles.get(perfil)
+        return Path(prof.root) if prof and getattr(prof, "root", None) else None
+    except Exception:
+        return None
+
+
+def preparar_script(texto, carpeta, propagador=None, inyectar_vis=False, gmat_root=None):
+    """Copia en memoria del script: propagador elegido, rutas SPICE portables, ReportFile en `carpeta` e informe 3D."""
     carpeta = Path(carpeta)
     rutas = {}
+    if gmat_root is not None:
+        spk_dir = Path(gmat_root) / "data" / "planetary_ephem" / "spk"
+
+        def _resolver_spice(m):
+            prefijo, ruta_raw, sufijo = m.group(1), m.group(2), m.group(3)
+            nombre = Path(ruta_raw.replace("\\", "/")).name
+            candidato = spk_dir / nombre
+            if candidato.is_file():
+                return f"{prefijo}'{candidato.as_posix()}'{sufijo}"
+            return m.group(0)
+
+        texto = re.sub(r"^(\s*\w+\.OrbitSpiceKernelName\s*=\s*\{\s*)'([^']+)'(\s*\}\s*;)",
+                       _resolver_spice, texto, flags=re.M)
     if propagador:
         for nombre in _objetos(texto, "Propagator"):
             texto = re.sub(rf"^(\s*{re.escape(nombre)}\.Type\s*=\s*)[\w.]+(\s*;)",
@@ -1059,13 +1089,20 @@ def procesar_mision_europa(rutas, info, con_vis=True):
 
 
 async def simular_mision_europa(propagador="RungeKutta89", profile_id=None, aviso=None, cancelado=None, guardar=True):
-    """Ejecuta fisica_GMAT/Mision_Europa_congelada.script con el propagador elegido."""
+    """Ejecuta active/space_physics/Mision_Europa_congelada.script con el propagador elegido."""
     if not SCRIPT_MISION_EUROPA.is_file():
         return {"ok": False, "error": f"No se encuentra {SCRIPT_MISION_EUROPA}"}
     original = SCRIPT_MISION_EUROPA.read_text(encoding="utf-8", errors="replace")
     info = analizar_script_mision(original)
     carpeta = _carpeta_trabajo("europa")
-    script, rutas = preparar_script(original, carpeta, propagador, inyectar_vis=True)
+    gmat_root = _gmat_root(profile_id)
+    if gmat_root is not None:
+        jup_spk = gmat_root / "data" / "planetary_ephem" / "spk" / "jup365.bsp"
+        if "jup365.bsp" in original and not jup_spk.is_file():
+            return {"ok": False, "etapa": "Validando archivos SPICE",
+                    "error": f"Falta el kernel SPICE de las lunas de Júpiter:\n{jup_spk}\n\n"
+                             "Descarga jup365.bsp de NASA NAIF (o pídeselo al equipo) y cópialo en esa carpeta."}
+    script, rutas = preparar_script(original, carpeta, propagador, inyectar_vis=True, gmat_root=gmat_root)
     res = await ejecutar_script_gmat(script, profile_id=profile_id, aviso=aviso, cancelado=cancelado)
     aviso_vis = None
     motivo = str(res.get("error") or "")
@@ -1076,7 +1113,7 @@ async def simular_mision_europa(propagador="RungeKutta89", profile_id=None, avis
         error_vis = res.get("error")
         if aviso:
             aviso("Reintentando sin el informe de visualización")
-        script, rutas = preparar_script(original, carpeta, propagador, inyectar_vis=False)
+        script, rutas = preparar_script(original, carpeta, propagador, inyectar_vis=False, gmat_root=gmat_root)
         res = await ejecutar_script_gmat(script, profile_id=profile_id, aviso=aviso, cancelado=cancelado)
         if res["ok"]:
             aviso_vis = ("GMAT no aceptó el ReportFile de visualización; Tierra, Júpiter y Europa se dibujan con "
@@ -1099,7 +1136,7 @@ async def simular_mision_europa(propagador="RungeKutta89", profile_id=None, avis
 
 
 def run_mision_europa(propagador="RungeKutta89", profile_id=None, aviso=None, guardar=True):
-    """Versión síncrona (consola o 04_esfuerzo_computacional)."""
+    """Versión síncrona (consola o tests/)."""
     return asyncio.run(simular_mision_europa(propagador=propagador, profile_id=profile_id, aviso=aviso, guardar=guardar))
 
 
@@ -1180,7 +1217,7 @@ def cargar_porkchop():
             datos = _porkchop_desde_celdas(_leer_csv_porkchop(ruta), f"{nombre}: {ruta.relative_to(PEI2).as_posix()}",
                                            datetime.fromtimestamp(ruta.stat().st_mtime, timezone.utc).isoformat(timespec="seconds"))
             return _limpiar(datos)
-    return {"ok": False, "error": "No hay porkchop calculado en 05_paralelizacion_gpu/resultados "
+    return {"ok": False, "error": "No hay porkchop calculado en paralelizacion/GPU/resultados "
                                   "(porkchop_gmat_refinar.csv o porkchop_gpu.csv)."}
 
 
@@ -1327,22 +1364,65 @@ def _tarea_europa(aviso, cancelado, trabajo, propagador):
     return asyncio.run(simular_mision_europa(propagador=propagador, aviso=aviso, cancelado=cancelado))
 
 
+def _tarea_bench_propagadores(aviso, cancelado, trabajo, escenario, propagadores):
+    from comparativa import ejecutar_comparativa_propagadores
+    return ejecutar_comparativa_propagadores(
+        escenario=escenario, propagadores=propagadores, aviso=aviso, cancelado=cancelado,
+        progreso_cb=lambda p: setattr(trabajo, "progreso", p),
+    )
+
+
+def _tarea_bench_cpu(aviso, cancelado, trabajo, n_celdas, nucleos, modo):
+    from comparativa import ejecutar_escalado_cpu
+    return ejecutar_escalado_cpu(
+        n_celdas=n_celdas, nucleos=nucleos, modo=modo, aviso=aviso, cancelado=cancelado,
+        progreso_cb=lambda p: setattr(trabajo, "progreso", p),
+    )
+
+
+def _cargar_rendimiento():
+    from comparativa import cargar_rendimiento
+    return cargar_rendimiento()
+
+
 class Ocupado(Exception):
     pass
 
 
 def lanzar_trabajo(datos):
     mision = str(datos.get("mision", "custom"))
-    propagador = str(datos.get("propagador", "RungeKutta89")).strip()
-    if propagador not in PROPAGADORES:
-        raise ValueError(f"Propagador no permitido: {propagador}")
-    if mision == "custom":
-        params = _validar_custom(datos.get("params") or {})
-        objetivo, kwargs, canal = _tarea_custom, {"propagador": propagador, "params": params}, "gmat"
-    elif mision == "europa":
-        objetivo, kwargs, canal = _tarea_europa, {"propagador": propagador}, "gmat"
+    if mision == "bench_propagadores":
+        escenario = str(datos.get("escenario", "leo")).strip().lower()
+        if escenario not in ("leo", "europa"):
+            raise ValueError(f"Escenario no permitido: {escenario}")
+        props = datos.get("propagadores") or ["GBS", "RungeKutta89", "PrinceDormand78", "RungeKutta68", "PrinceDormand45"]
+        props = [str(p).strip() for p in props if str(p).strip() in PROPAGADORES]
+        if not props:
+            raise ValueError("Selecciona al menos un propagador válido.")
+        objetivo, kwargs, canal = _tarea_bench_propagadores, {"escenario": escenario, "propagadores": props}, "gmat"
+    elif mision == "bench_cpu":
+        n_celdas = int(datos.get("n_celdas", 48))
+        if not 4 <= n_celdas <= 2294:
+            raise ValueError("El número de celdas debe estar entre 4 y 2294.")
+        nucleos_raw = datos.get("nucleos") or [1, 2, 4]
+        nucleos = sorted({int(k) for k in nucleos_raw if 1 <= int(k) <= 32})
+        if not nucleos:
+            raise ValueError("Indica al menos un número de núcleos válido (1..32).")
+        modo = str(datos.get("modo", "propagar")).strip()
+        if modo not in ("propagar", "refinar"):
+            raise ValueError(f"Modo no permitido: {modo}")
+        objetivo, kwargs, canal = _tarea_bench_cpu, {"n_celdas": n_celdas, "nucleos": nucleos, "modo": modo}, "gmat"
     else:
-        raise ValueError(f"Misión desconocida: {mision}")
+        propagador = str(datos.get("propagador", "RungeKutta89")).strip()
+        if propagador not in PROPAGADORES:
+            raise ValueError(f"Propagador no permitido: {propagador}")
+        if mision == "custom":
+            params = _validar_custom(datos.get("params") or {})
+            objetivo, kwargs, canal = _tarea_custom, {"propagador": propagador, "params": params}, "gmat"
+        elif mision == "europa":
+            objetivo, kwargs, canal = _tarea_europa, {"propagador": propagador}, "gmat"
+        else:
+            raise ValueError(f"Misión desconocida: {mision}")
     with _LOCK:
         activo = _ACTIVOS.get(canal)
         if activo is not None and activo.activo:
@@ -1441,6 +1521,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(estado_sistema())
             if ruta == "/api/porkchop":
                 return self._send_json(cargar_porkchop())
+            if ruta == "/api/rendimiento":
+                return self._send_json(_cargar_rendimiento())
             if ruta == "/api/vista_previa":
                 return self._send_json(vista_previa_europa())
             if ruta == "/api/resultado":
@@ -1509,6 +1591,93 @@ class Handler(BaseHTTPRequestHandler):
 # ---------------------------------------------------------------------------
 # Consola y arranque
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# GMAT via MCP-GMAT en paralelo: K sesiones simultáneas (usado por paralelizacion/)
+# ---------------------------------------------------------------------------
+
+def leer_report(path):
+    """Lee un ReportFile de GMAT con cabecera y columnas separadas por espacios -> (columnas, array)."""
+    import numpy as np
+    lineas = [ln.split() for ln in Path(path).read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+    if not lineas:
+        return [], np.empty((0, 0))
+    cols, filas = lineas[0], [ln for ln in lineas[1:] if len(ln) == len(lineas[0])]
+    return cols, np.array(filas, dtype=float).reshape(len(filas), len(cols))
+
+
+async def _ejecutar_scripts(scripts, n_sesiones, profile_id, timeout_run):
+    load_config, Manager, GmatError = _importar_mcp()
+
+    config = load_config()
+    if not config.profiles:
+        raise RuntimeError("No hay perfiles en MCP-GMAT. Ejecuta: python -m gmat_mcp.cli init --root <GMAT>")
+    profile = profile_id or next(iter(config.profiles))
+    n_sesiones = max(1, min(n_sesiones, len(scripts)))
+    config.server.max_sessions = max(config.server.max_sessions, n_sesiones)
+
+    manager = Manager(config)
+    cola = asyncio.Queue()
+    for k, s in enumerate(scripts):
+        cola.put_nowait((k, s))
+    resultados = [None] * len(scripts)
+
+    async def trabajador(id_trabajador):
+        sesion = (await manager.create_session(profile))["session_id"]
+        try:
+            while True:
+                try:
+                    k, script = cola.get_nowait()
+                except asyncio.QueueEmpty:
+                    return
+                t0 = time.perf_counter()
+                try:
+                    await manager.load_script(sesion, text=script)
+                    run = await manager.run_mission(sesion, timeout=timeout_run)
+                    while run["status"] in ("queued", "running"):
+                        await asyncio.sleep(0.05)
+                        run = manager.get_run(run["run_id"])
+                    ok, err = run["status"] == "succeeded", run.get("error")
+                except GmatError as exc:
+                    ok, err = False, f"[{exc.code}] {exc} {exc.details or ''}"
+                resultados[k] = {"ok": ok, "error": err, "sesion": id_trabajador,
+                                 "t_s": time.perf_counter() - t0}
+        finally:
+            try:
+                await manager.close_session(sesion)
+            except Exception:
+                pass
+
+    t0 = time.perf_counter()
+    try:
+        await asyncio.gather(*(trabajador(i) for i in range(n_sesiones)))
+    finally:
+        await manager.shutdown()
+    return {"profile": profile, "n_sesiones": n_sesiones, "t_total_s": time.perf_counter() - t0,
+            "scripts": resultados}
+
+
+def ejecutar_scripts_gmat(scripts, n_sesiones=4, profile_id=None, timeout_run=None):
+    """Ejecuta una lista de textos .script en GMAT repartidos entre n_sesiones procesos GMAT
+    simultaneos (cada sesion de MCP-GMAT es un worker independiente). Los scripts deben escribir
+    sus ReportFile en rutas absolutas. Devuelve tiempos y estado de cada script."""
+    return asyncio.run(_ejecutar_scripts(list(scripts), n_sesiones, profile_id, timeout_run))
+
+
+def ruta_gmat(path):
+    """Ruta absoluta con '/' para poner dentro de un .script de GMAT."""
+    return Path(path).resolve().as_posix()
+
+
+def dir_trabajo_gmat(nombre):
+    """Carpeta de trabajo para los ficheros que escribe GMAT. GMAT (R2026a) falla con rutas con
+    caracteres no ASCII (acentos de OneDrive), asi que se usa el directorio temporal del sistema."""
+    d = Path(tempfile.gettempdir()) / "pei2_gpu_gmat" / nombre
+    if not str(d).isascii():
+        raise RuntimeError(f"La carpeta temporal {d} tiene caracteres no ASCII; GMAT no podra escribir ahi")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
 
 def _consola(args):
     if args.mision == "europa":

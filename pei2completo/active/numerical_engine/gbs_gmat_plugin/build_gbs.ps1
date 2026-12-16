@@ -5,14 +5,22 @@
 #
 # -GmatSrc : carpeta del codigo fuente de GMAT R2026a (GMAT-src-R2026a.tar.gz de SourceForge);
 #            solo se usan las cabeceras de src\base y src\gmatutil.
-# -GmatDir : instalacion de GMAT (por defecto, la carpeta que contiene este repositorio).
+# -GmatDir : instalacion de GMAT (por defecto, la del perfil activo en %LOCALAPPDATA%\gmat-mcp\config.toml
+#            o, si no existe, la carpeta que contiene este repositorio).
 param(
    [Parameter(Mandatory = $true)][string]$GmatSrc,
    [string]$GmatDir = ''
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-if (-not $GmatDir) { $GmatDir = (Resolve-Path (Join-Path $here '..\..\..')).Path }
+if (-not $GmatDir) {
+   $mcpCfg = Join-Path $env:LOCALAPPDATA 'gmat-mcp\config.toml'
+   if (Test-Path $mcpCfg) {
+      $m = Select-String -Path $mcpCfg -Pattern '^\s*root\s*=\s*"([^"]+)"' | Select-Object -First 1
+      if ($m) { $GmatDir = $m.Matches[0].Groups[1].Value -replace '\\\\', '\' }
+   }
+}
+if (-not $GmatDir) { $GmatDir = (Resolve-Path (Join-Path $here '..\..\..\..\..')).Path }
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vsPath  = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath

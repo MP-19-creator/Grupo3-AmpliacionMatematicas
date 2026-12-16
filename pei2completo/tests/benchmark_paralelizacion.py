@@ -1,21 +1,27 @@
 """Esfuerzo computacional: CPU vs GPU (Lambert + propagacion GBS) y GMAT en serie vs en paralelo.
 
-    python pei2completo/05_paralelizacion_gpu/benchmark.py            # todo
-    python pei2completo/05_paralelizacion_gpu/benchmark.py --sin-gmat
+    python pei2completo/tests/benchmark_paralelizacion.py            # todo
+    python pei2completo/tests/benchmark_paralelizacion.py --sin-gmat
 
 Salidas en resultados/: benchmark_gpu.csv, benchmark_gmat.csv y benchmark.png.
 """
 
 import argparse
+import sys
 import time
+from pathlib import Path
 
 import numpy as np
 
-from comun import RESULTADOS, get_xp, sincronizar
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "paralelizacion" / "GPU"))
+
+from comun import get_xp, sincronizar
 from efemerides_gmat import generar_efemerides, interpolar_hermite
 from lambert_gpu import lambert
 from porkchop import malla
 from propagacion_gpu import propagar_lote, propagar_lote_kernel
+
+RESULTADOS = Path(__file__).resolve().parent / "resultados"
 
 # (paso salida, paso llegada) en dias -> N celdas = 2294, 22326, 176781, 704881
 MALLAS = [(2.0, 5.0), (1.0, 1.0), (0.5, 0.25), (0.25, 0.125)]
