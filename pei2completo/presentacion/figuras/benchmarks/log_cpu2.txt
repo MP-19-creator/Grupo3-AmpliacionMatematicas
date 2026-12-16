@@ -1,0 +1,10 @@
+N 2294
+{'N': 2294, 'metodo': 'cpu_1_nucleo', 'workers': 1, 't': 1.7015909000183456, 'todas': '1.74;1.76;1.70'}
+{'N': 2294, 'metodo': 'cpu_multiproceso', 'workers': 2, 't': 1.383964599983301, 'todas': '1.38;1.38;1.40'}
+{'N': 2294, 'metodo': 'cpu_multiproceso', 'workers': 4, 't': 1.051362700003665, 'todas': '1.10;1.07;1.05'}
+{'N': 2294, 'metodo': 'cpu_multiproceso', 'workers': 8, 't': 1.048324799980037, 'todas': '1.31;1.05;1.13'}
+N 22326
+{'N': 22326, 'metodo': 'cpu_1_nucleo', 'workers': 1, 't': 23.461253500019666, 'todas': '24.09;24.33;23.46'}
+{'N': 22326, 'metodo': 'cpu_multiproceso', 'workers': 2, 't': 8.56239859998459, 'todas': '8.56;8.77;8.84'}
+{'N': 22326, 'metodo': 'cpu_multiproceso', 'workers': 4, 't': 4.845826699980535, 'todas': '4.85;4.89;4.87'}
+{'N': 22326, 'metodo': 'cpu_multiproceso', 'workers': 8, 't': 2.9018874999601394, 'todas': '4.11;2.90;2.91'}

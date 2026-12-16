@@ -1,0 +1,24 @@
+{
+  "fidelity": "brand",
+  "source": "pei2completo/02_interfaz/style.css (tema noche, :root lineas 25-49)",
+  "fonts": { "heading": "Segoe UI Semibold", "body": "Segoe UI" },
+  "colours": {
+    "ink": "#04070F",
+    "paper": "#E9EEF8",
+    "accent": "#3B7BF2",
+    "muted": "#A3B0C8",
+    "surface": "#0E1526",
+    "surface_2": "#152038",
+    "ink_3": "#6F7D99",
+    "sonda": "#F2508C",
+    "europa": "#36A2E6",
+    "jupiter": "#C98B34",
+    "sol": "#FFC85A",
+    "ok": "#3AC06E"
+  },
+  "tokens": {
+    "grid": { "margin_x": 548640, "margin_top": 411480, "margin_bottom": 365760, "columns": 12, "gutter": 182880, "baseline": 91440 },
+    "type_scale": { "display": 54, "title": 32, "h1": 24, "body": 18, "caption": 14 },
+    "shape": { "corner": "rounded" }
+  }
+}

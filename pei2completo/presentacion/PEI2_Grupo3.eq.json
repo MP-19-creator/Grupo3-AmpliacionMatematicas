@@ -1,0 +1,7 @@
+{
+  "gragg": "$\\begin{aligned} z_1 &= z_0 + h\\,F(z_0) \\\\[4pt] z_{i+1} &= z_{i-1} + 2h\\,F(z_i), \\qquad i = 1,\\dots,M \\\\[4pt] S(h) &= \\tfrac{1}{4}\\left(z_{M-1} + 2z_M + z_{M+1}\\right), \\qquad h = \\dfrac{H}{2N} \\end{aligned}$",
+  "gragg_par": "$S(h) = U(t+H) + c_1 h^2 + c_2 h^4 + c_3 h^6 + \\cdots$",
+  "richardson": "$\\begin{aligned} \\tilde U &= \\dfrac{\\sum_j \\alpha_j\\, U_j}{\\sum_j \\alpha_j} \\\\[6pt] \\alpha_j &= \\dfrac{1}{x_j \\prod_{k \\neq j} (x_j - x_k)} \\\\[6pt] x_j &= \\dfrac{1}{4N_j^2} \\end{aligned}$",
+  "paso": "$\\begin{aligned} \\varepsilon_k &= \\lVert \\tilde U_k - \\tilde U_{k-1} \\rVert \\\\[6pt] H_{\\mathrm{nuevo}} &= 0{,}9\\, H \\left( \\dfrac{\\mathrm{tol}}{\\varepsilon_k} \\right)^{1/(2k-1)} \\end{aligned}$",
+  "richardson_completa": "$\\begin{aligned} P(x) &= \\sum_{j=1}^{k} \\ell_j(x)\\, U_j, \\qquad x = h^2, \\qquad \\ell_j(x) = \\prod_{m \\neq j} \\dfrac{x - x_m}{x_j - x_m} \\\\[8pt] P(0) &= \\sum_j \\ell_j(0)\\, U_j = \\dfrac{\\sum_j \\alpha_j\\, U_j}{\\sum_j \\alpha_j}, \\qquad \\alpha_j = \\dfrac{1}{x_j \\prod_{k \\neq j}(x_j - x_k)} \\\\[8pt] P(0) &= T_{kk} \\quad \\text{(diagonal del tableau de Aitken--Neville)}, \\qquad \\text{orden } 2k \\end{aligned}$"
+}
