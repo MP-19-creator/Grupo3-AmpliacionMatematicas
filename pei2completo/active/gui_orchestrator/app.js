@@ -1649,9 +1649,7 @@ const S = {
   pantalla: 'menu', mision: null, modoJ: 'transferencia',
   propagador: 'RungeKutta89', params: null, defaults: null,
   playing: false, velocidad: 1, t: 0,
-  datos: { custom: null, europa: null, previa: null, porkchop: null, rendimiento: null },
-  rend: { escenario: 'europa', fuenteCpu: 'auto', propsSel: new Set(['GBS', 'RungeKutta89', 'PrinceDormand78', 'RungeKutta68', 'PrinceDormand45']),
-          celdasCpu: 48, nucleosCpu: '1,2,4', modoCpu: 'propagar' },
+  datos: { custom: null, europa: null, previa: null, porkchop: null },
   escena: null, visor: null, trabajo: null, estado: null,
 };
 
@@ -1775,639 +1773,10 @@ function crearBrillos() {
     el('span', { class: 'fugaz', vars: { '--x': '40%', '--y': '6%', '--a': '30deg', '--d': '11s', '--r': '5.5s' } }));
 }
 
-// ============================================================================ Vista: Esfuerzo y paralelización
-function _prepararCanvas(canvas, altoCss) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const ancho = Math.max(260, Math.floor(canvas.parentElement?.clientWidth || 520));
-  canvas.style.height = `${altoCss}px`;
-  canvas.width = Math.round(ancho * dpr);
-  canvas.height = Math.round(altoCss * dpr);
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { ctx, w: ancho, h: altoCss };
-}
-
-function _tipPosicion(cont, tip, cx, cy) {
-  const r = cont.getBoundingClientRect();
-  const x = Math.min(r.width - tip.offsetWidth - 8, Math.max(8, cx + 12));
-  const y = Math.max(8, cy - tip.offsetHeight - 10);
-  tip.style.left = `${x}px`;
-  tip.style.top = `${y}px`;
-}
-
-class GraficaRendBarras {
-  constructor(cont, { filas, unidad, dec = 2, ejeY = '', alto = 250 }) {
-    this.cont = cont; this.filas = filas; this.unidad = unidad; this.dec = dec; this.ejeY = ejeY; this.alto = alto;
-    this.canvas = el('canvas');
-    this.tip = el('div', { class: 'tip', hidden: true });
-    cont.replaceChildren(this.canvas, this.tip);
-    this._rects = [];
-    this.canvas.addEventListener('pointermove', (e) => this._hover(e));
-    this.canvas.addEventListener('pointerleave', () => { this.tip.hidden = true; });
-    this.dibujar();
-  }
-  dibujar() {
-    const { ctx, w, h } = _prepararCanvas(this.canvas, this.alto);
-    const ink = cssVar('--ink'), ink2 = cssVar('--ink-2'), line = cssVar('--line');
-    const pad = { l: 54, r: 16, t: 22, b: 46 };
-    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
-    ctx.clearRect(0, 0, w, h);
-    if (!this.filas.length) {
-      ctx.fillStyle = ink2; ctx.font = '13px B612, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('Sin datos todavía. Pulsa el botón superior para ejecutar en GMAT.', w / 2, h / 2);
-      return;
-    }
-    const maxV = Math.max(...this.filas.map((f) => f.valor || 0), 1e-9) * 1.18;
-    ctx.font = '11px B612, sans-serif';
-    for (let k = 0; k <= 4; k++) {
-      const v = (maxV * k) / 4;
-      const y = pad.t + ph - (ph * k) / 4;
-      ctx.strokeStyle = line; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-      ctx.fillStyle = ink2; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-      ctx.fillText(fmt(v, this.dec > 1 ? 1 : 0), pad.l - 8, y);
-    }
-    if (this.ejeY) {
-      ctx.save(); ctx.fillStyle = ink2; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      ctx.fillText(this.ejeY, pad.l, 4); ctx.restore();
-    }
-    const n = this.filas.length;
-    const paso = pw / n;
-    const bw = Math.min(54, Math.max(18, paso * 0.58));
-    this._rects = [];
-    this.filas.forEach((f, i) => {
-      const cx = pad.l + paso * (i + 0.5);
-      const bh = Math.max(2, ((f.valor || 0) / maxV) * ph);
-      const x = cx - bw / 2, y = pad.t + ph - bh;
-      ctx.fillStyle = f.color ? cssVar(f.color) : cssVar('--accent');
-      ctx.beginPath();
-      ctx.roundRect(x, y, bw, bh, [5, 5, 0, 0]);
-      ctx.fill();
-      ctx.fillStyle = ink; ctx.font = '700 11px B612, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.fillText(`${fmt(f.valor, this.dec)}${this.unidad ? ' ' + this.unidad : ''}`, cx, y - 4);
-      ctx.fillStyle = f.destacar ? cssVar('--sonda') : ink2;
-      ctx.font = `${f.destacar ? '700 ' : ''}11px B612, sans-serif`; ctx.textBaseline = 'top';
-      const lbl = f.etiqueta.length > 15 ? f.etiqueta.slice(0, 14) + '…' : f.etiqueta;
-      ctx.fillText(lbl, cx, pad.t + ph + 8);
-      if (f.sub) {
-        ctx.fillStyle = ink2; ctx.font = '10px B612, sans-serif';
-        ctx.fillText(f.sub, cx, pad.t + ph + 23);
-      }
-      this._rects.push({ x, y: pad.t, w: bw, h: ph, fila: f });
-    });
-  }
-  _hover(e) {
-    const r = this.canvas.getBoundingClientRect();
-    const mx = e.clientX - r.left, my = e.clientY - r.top;
-    const hit = this._rects.find((b) => mx >= b.x - 6 && mx <= b.x + b.w + 6 && my >= b.y && my <= b.y + b.h);
-    if (!hit) { this.tip.hidden = true; return; }
-    const f = hit.fila;
-    this.tip.replaceChildren(
-      el('b', { text: f.titulo || f.etiqueta }),
-      ...(f.detalle || [`${fmt(f.valor, this.dec)} ${this.unidad}`]).map((ln) => el('span', { class: 'tl', text: ln }))
-    );
-    this.tip.hidden = false;
-    _tipPosicion(this.cont, this.tip, mx, my);
-  }
-}
-
-class GraficaSpeedup {
-  constructor(cont, filas, alto = 250) {
-    this.cont = cont; this.filas = filas; this.alto = alto;
-    this.canvas = el('canvas');
-    this.tip = el('div', { class: 'tip', hidden: true });
-    cont.replaceChildren(this.canvas, this.tip);
-    this._pts = [];
-    this.canvas.addEventListener('pointermove', (e) => this._hover(e));
-    this.canvas.addEventListener('pointerleave', () => { this.tip.hidden = true; });
-    this.dibujar();
-  }
-  dibujar() {
-    const { ctx, w, h } = _prepararCanvas(this.canvas, this.alto);
-    const ink = cssVar('--ink'), ink2 = cssVar('--ink-2'), line = cssVar('--line');
-    const cReal = cssVar('--europa'), cIdeal = cssVar('--ink-3');
-    const pad = { l: 46, r: 22, t: 22, b: 36 };
-    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
-    ctx.clearRect(0, 0, w, h);
-    if (!this.filas.length) return;
-    const maxK = Math.max(...this.filas.map((f) => f.nucleos), 2);
-    const maxS = Math.max(maxK, ...this.filas.map((f) => f.speedup || 1)) * 1.1;
-    const sx = (k) => pad.l + ((k - 1) / Math.max(1, maxK - 1)) * pw;
-    const sy = (s) => pad.t + ph - (s / maxS) * ph;
-    ctx.font = '11px B612, sans-serif';
-    for (let i = 0; i <= 4; i++) {
-      const s = (maxS * i) / 4, y = sy(s);
-      ctx.strokeStyle = line; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-      ctx.fillStyle = ink2; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-      ctx.fillText(`×${fmt(s, 1)}`, pad.l - 7, y);
-    }
-    // Línea ideal S = K
-    ctx.save(); ctx.setLineDash([5, 5]); ctx.strokeStyle = cIdeal; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(sx(1), sy(1)); ctx.lineTo(sx(maxK), sy(maxK)); ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = ink2; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-    ctx.fillText('Ideal (S = K)', sx(maxK) - 4, sy(maxK) + 4);
-    // Curva real
-    ctx.strokeStyle = cReal; ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    this.filas.forEach((f, i) => {
-      const x = sx(f.nucleos), y = sy(f.speedup || 1);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-    this._pts = [];
-    this.filas.forEach((f) => {
-      const x = sx(f.nucleos), y = sy(f.speedup || 1);
-      ctx.fillStyle = cReal;
-      ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = cssVar('--surface'); ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = ink; ctx.font = '700 11px B612, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.fillText(`×${fmt(f.speedup, 2)}`, x, y - 8);
-      ctx.fillStyle = ink2; ctx.font = '11px B612, sans-serif'; ctx.textBaseline = 'top';
-      ctx.fillText(`${f.nucleos}N`, x, pad.t + ph + 8);
-      this._pts.push({ x, y, f });
-    });
-  }
-  _hover(e) {
-    const r = this.canvas.getBoundingClientRect();
-    const mx = e.clientX - r.left, my = e.clientY - r.top;
-    const hit = this._pts.find((p) => Math.hypot(mx - p.x, my - p.y) < 18);
-    if (!hit) { this.tip.hidden = true; return; }
-    const f = hit.f;
-    this.tip.replaceChildren(
-      el('b', { text: `${f.nucleos} núcleo(s) GMAT` }),
-      el('span', { class: 'tl', text: `Tiempo: ${fmt(f.tiempo_s, 2)} s (${fmt(f.s_por_celda, 3)} s/celda)` }),
-      el('span', { class: 'tl', text: `Speedup: ×${fmt(f.speedup, 2)} · Eficiencia: ${fmt((f.eficiencia || 0) * 100, 1)} %` })
-    );
-    this.tip.hidden = false;
-    _tipPosicion(this.cont, this.tip, mx, my);
-  }
-}
-
-class GraficaGpuLogLog {
-  constructor(cont, filas, alto = 290) {
-    this.cont = cont; this.filas = filas; this.alto = alto;
-    this.series = [
-      { clave: 'lambert_cpu', nombre: 'Lambert CPU (NumPy)', color: '--tierra', dash: [5, 4] },
-      { clave: 'lambert_gpu', nombre: 'Lambert GPU (CuPy)', color: '--tierra', dash: [] },
-      { clave: 'gbs_cpu', nombre: 'GBS CPU (NumPy)', color: '--jupiter', dash: [5, 4] },
-      { clave: 'gbs_gpu_vectorizado', nombre: 'GBS GPU vectorizado (CuPy)', color: '--europa', dash: [7, 3, 2, 3] },
-      { clave: 'gbs_gpu_kernel', nombre: 'GBS GPU kernel CUDA (1 hilo/tray.)', color: '--sonda', dash: [], ancho: 3 },
-    ];
-    this.canvas = el('canvas');
-    this.tip = el('div', { class: 'tip', hidden: true });
-    cont.replaceChildren(this.canvas, this.tip);
-    this._cols = [];
-    this.canvas.addEventListener('pointermove', (e) => this._hover(e));
-    this.canvas.addEventListener('pointerleave', () => { this.tip.hidden = true; });
-    this.dibujar();
-  }
-  dibujar() {
-    const { ctx, w, h } = _prepararCanvas(this.canvas, this.alto);
-    const ink2 = cssVar('--ink-2'), line = cssVar('--line');
-    const pad = { l: 58, r: 24, t: 20, b: 42 };
-    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
-    ctx.clearRect(0, 0, w, h);
-    if (!this.filas.length) return;
-    const ns = this.filas.map((f) => f.N).filter(Boolean);
-    const vals = this.filas.flatMap((f) => this.series.map((s) => f[s.clave]).filter((v) => v != null && v > 0));
-    const xMin = Math.log10(Math.min(...ns) * 0.75), xMax = Math.log10(Math.max(...ns) * 1.3);
-    const yMin = Math.floor(Math.log10(Math.min(...vals))), yMax = Math.ceil(Math.log10(Math.max(...vals)));
-    const sx = (n) => pad.l + ((Math.log10(n) - xMin) / (xMax - xMin)) * pw;
-    const sy = (v) => pad.t + ph - ((Math.log10(v) - yMin) / Math.max(1, yMax - yMin)) * ph;
-
-    ctx.font = '11px B612, sans-serif';
-    for (let e = yMin; e <= yMax; e++) {
-      const v = 10 ** e, y = sy(v);
-      ctx.strokeStyle = line; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-      ctx.fillStyle = ink2; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-      ctx.fillText(v >= 1 ? `${fmt(v, 0)} s` : `${v} s`, pad.l - 8, y);
-    }
-    this._cols = [];
-    for (const f of this.filas) {
-      const x = sx(f.N);
-      ctx.strokeStyle = line; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ph); ctx.stroke();
-      ctx.fillStyle = ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      ctx.fillText(fmt(f.N, 0), x, pad.t + ph + 8);
-      this._cols.push({ x, f });
-    }
-    ctx.fillStyle = ink2; ctx.textAlign = 'center';
-    ctx.fillText('N trayectorias (celdas del porkchop, escala log-log)', pad.l + pw / 2, h - 14);
-
-    for (const s of this.series) {
-      const pts = this.filas.filter((f) => f[s.clave] != null && f[s.clave] > 0).map((f) => [sx(f.N), sy(f[s.clave])]);
-      if (!pts.length) continue;
-      ctx.save();
-      ctx.strokeStyle = cssVar(s.color);
-      ctx.lineWidth = s.ancho || 2;
-      ctx.setLineDash(s.dash);
-      ctx.beginPath();
-      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = cssVar(s.color);
-      for (const [x, y] of pts) {
-        ctx.beginPath(); ctx.arc(x, y, s.ancho ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.restore();
-    }
-  }
-  _hover(e) {
-    const r = this.canvas.getBoundingClientRect();
-    const mx = e.clientX - r.left, my = e.clientY - r.top;
-    let best = null, bestD = 36;
-    for (const c of this._cols) {
-      const d = Math.abs(mx - c.x);
-      if (d < bestD) { bestD = d; best = c; }
-    }
-    if (!best) { this.tip.hidden = true; return; }
-    const f = best.f;
-    const lns = this.series.filter((s) => f[s.clave] != null).map((s) => `${s.nombre}: ${fmt(f[s.clave], f[s.clave] < 1 ? 3 : 2)} s`);
-    if (f.speedup_gbs_kernel) lns.push(`Aceleración GBS kernel: ×${fmt(f.speedup_gbs_kernel, 0)}`);
-    this.tip.replaceChildren(el('b', { text: `N = ${fmt(f.N, 0)} trayectorias` }), ...lns.map((t) => el('span', { class: 'tl', text: t })));
-    this.tip.hidden = false;
-    _tipPosicion(this.cont, this.tip, mx, my);
-  }
-}
-
-async function cargarRendimiento(forzar = false) {
-  if (!forzar && S.datos.rendimiento) return S.datos.rendimiento;
-  const d = await api('/api/rendimiento');
-  if (d.ok) S.datos.rendimiento = d;
-  else avisar(d.error || 'No se pudieron cargar los datos de esfuerzo y paralelización.');
-  return S.datos.rendimiento;
-}
-
-async function lanzarBenchPropagadores() {
-  if (S.trabajo) return;
-  const props = [...S.rend.propsSel];
-  if (!props.length) { avisar('Selecciona al menos un propagador.'); return; }
-  const r = await api('/api/trabajo', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mision: 'bench_propagadores', escenario: S.rend.escenario, propagadores: props }),
-  });
-  if (!r.ok) { avisar(r.error || 'No se pudo lanzar la comparativa.'); return; }
-  seguirTrabajo(r.id, r.tipo);
-}
-
-async function lanzarBenchCpu() {
-  if (S.trabajo) return;
-  const nucleos = S.rend.nucleosCpu.split(',').map((x) => parseInt(x, 10)).filter((x) => Number.isFinite(x) && x >= 1);
-  const r = await api('/api/trabajo', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mision: 'bench_cpu', n_celdas: S.rend.celdasCpu, nucleos, modo: S.rend.modoCpu }),
-  });
-  if (!r.ok) { avisar(r.error || 'No se pudo lanzar el escalado CPU.'); return; }
-  seguirTrabajo(r.id, r.tipo);
-}
-
-function esModoExtra() {
-  return S.mision === 'jupiter' && (S.modoJ === 'esfuerzo' || S.modoJ === 'paralelizacion');
-}
-
-function construirVistaRendimiento() {
-  const cont = $('#vista-rendimiento');
-  cont.replaceChildren();
-  UI.graficas = [];
-  const d = S.datos.rendimiento;
-  if (!d) {
-    cont.append(el('p', { class: 'texto-suave', text: 'Cargando datos…' }));
-    return;
-  }
-
-  // Barra de progreso si hay un benchmark corriendo
-  const prog = el('div', { class: 'rend-progreso', id: 'rend-progreso', hidden: !S.trabajo },
-    el('span', { class: 'giro', 'aria-hidden': 'true' }),
-    el('span', { class: 'rend-progreso-txt', id: 'rend-progreso-txt', text: 'Ejecutando comparativa…' }),
-    el('div', { class: 'barra-prog' }, el('i', { id: 'rend-progreso-barra', style: 'width:10%' })),
-    el('span', { class: 'ejecutando-tiempo', id: 'rend-progreso-tiempo', text: '' }),
-    el('button', { class: 'btn btn-fantasma', type: 'button', text: 'Cancelar', onclick: () => S.trabajo && cancelarTrabajo(S.trabajo.id) })
-  );
-  cont.append(prog);
-
-  if (S.modoJ === 'esfuerzo') {
-    _renderPestanaEsfuerzo(cont, d);
-  } else {
-    _renderPestanaParalelizacion(cont, d);
-  }
-}
-
-function _renderPestanaEsfuerzo(cont, d) {
-  const esc = S.rend.escenario;
-  const listaProps = esc === 'europa' ? (d.propagadores?.europa ?? []) : (d.propagadores?.leo?.resultados ?? []);
-  const gbs = listaProps.find((x) => x.propagador === 'GBS');
-  const rkRef = listaProps.find((x) => x.propagador === 'RungeKutta89') || listaProps[0];
-  const masRapido = listaProps.reduce((a, b) => ((b.t_ejecucion ?? 1e9) < (a?.t_ejecucion ?? 1e9) ? b : a), null);
-  const menosPasos = listaProps.reduce((a, b) => ((b.pasos ?? 1e9) < (a?.pasos ?? 1e9) ? b : a), null);
-  const decT = esc === 'leo' ? 3 : 2;
-
-  cont.append(el('section', { class: 'rend-resumen' },
-    el('div', { class: 'rend-kpi-card destacada' },
-      el('span', { class: 'etq', text: 'Nuestro GBS (plugin DLL)' }),
-      el('span', { class: 'val' }, gbs ? fmt(gbs.t_ejecucion, decT) : '—', el('small', { text: 's' })),
-      el('span', { class: 'sub', text: gbs ? `${fmt(gbs.pasos, 0)} pasos en ${esc === 'europa' ? 'Misión Europa' : 'Órbita LEO'}` : 'Sin ejecutar en este escenario' })
-    ),
-    el('div', { class: 'rend-kpi-card' },
-      el('span', { class: 'etq', text: 'Referencia RungeKutta89' }),
-      el('span', { class: 'val' }, rkRef ? fmt(rkRef.t_ejecucion, decT) : '—', el('small', { text: 's' })),
-      el('span', { class: 'sub', text: rkRef ? `${fmt(rkRef.pasos, 0)} pasos · ${esc === 'europa' ? `error ${fmt(rkRef.error_final_km, 1)} km` : `deriva ${fmt(rkRef.deriva_sma_km, 4)} km`}` : '—' })
-    ),
-    el('div', { class: 'rend-kpi-card' },
-      el('span', { class: 'etq', text: 'Más rápido en tiempo' }),
-      el('span', { class: 'val' }, masRapido ? masRapido.propagador : '—'),
-      el('span', { class: 'sub', text: masRapido ? `${fmt(masRapido.t_ejecucion, decT)} s de integración en GMAT` : '—' })
-    ),
-    el('div', { class: 'rend-kpi-card' },
-      el('span', { class: 'etq', text: 'Menor nº de pasos' }),
-      el('span', { class: 'val' }, menosPasos ? fmt(menosPasos.pasos, 0) : '—', el('small', { text: 'pasos' })),
-      el('span', { class: 'sub', text: menosPasos ? `${menosPasos.etiqueta}` : '—' })
-    )
-  ));
-
-  const cardProp = el('section', { class: 'rend-card' });
-  const segEsc = el('div', { class: 'segmentado', role: 'group', 'aria-label': 'Escenario' },
-    el('button', { type: 'button', 'aria-pressed': String(esc === 'europa'), text: 'Misión Europa (congelada)',
-      onclick: () => { S.rend.escenario = 'europa'; construirVistaRendimiento(); } }),
-    el('button', { type: 'button', 'aria-pressed': String(esc === 'leo'), text: 'Órbita LEO (12 000 s)',
-      onclick: () => { S.rend.escenario = 'leo'; construirVistaRendimiento(); } })
-  );
-  const btnLanzarProp = el('button', { class: 'btn btn-primario', type: 'button', disabled: !!S.trabajo, onclick: lanzarBenchPropagadores },
-    icono('i-ejecutar'), el('span', { text: 'Comparar en GMAT' })
-  );
-  const checks = el('div', { class: 'rend-checks' }, ...(d.propagadores?.disponibles ?? []).map((p) => {
-    const chk = el('input', { type: 'checkbox', checked: S.rend.propsSel.has(p.valor),
-      onchange: () => { if (chk.checked) S.rend.propsSel.add(p.valor); else S.rend.propsSel.delete(p.valor); } });
-    return el('label', { class: `rend-check${p.valor === 'GBS' ? ' es-gbs' : ''}` }, chk, p.etiqueta);
-  }));
-
-  const avisoSpice = esc === 'europa' && d.capacidades && !d.capacidades.europa_spice_ok
-    ? el('p', { class: 'rend-nota' }, 'Aviso: falta ', el('b', { text: 'jup365.bsp' }), ' en <GMAT>\\data\\planetary_ephem\\spk\\ para re-ejecutar Europa en directo; se muestran los resultados guardados en caché (puedes lanzar en directo «Órbita LEO»).')
-    : null;
-
-  const gPropT = el('div', { class: 'grafica' });
-  const gPropP = el('div', { class: 'grafica' });
-  const tablaProp = el('table', { class: 'rend-tabla' },
-    el('thead', {}, el('tr', {},
-      el('th', { text: 'Propagador' }),
-      el('th', { text: 'Tiempo GMAT' }),
-      el('th', { text: 'Pasos' }),
-      el('th', { text: esc === 'europa' ? 'Error final v23' : 'Deriva SMA' }),
-      el('th', { text: 'Ratio vs RK89' })
-    )),
-    el('tbody', {}, ...(listaProps.length ? listaProps.map((r) => {
-      const ratio = rkRef?.t_ejecucion && r.t_ejecucion ? r.t_ejecucion / rkRef.t_ejecucion : null;
-      const errTxt = esc === 'europa'
-        ? (r.error_final_km != null ? `${fmt(r.error_final_km, 2)} km` : '—')
-        : (r.deriva_sma_km != null ? `${fmt(r.deriva_sma_km, 4)} km` : '—');
-      return el('tr', { class: r.es_gbs ? 'fila-gbs' : '' },
-        el('td', {}, r.etiqueta, r.es_gbs ? el('span', { class: 'badge-gbs', text: 'Nuestro' }) : null),
-        el('td', { text: r.t_ejecucion != null ? `${fmt(r.t_ejecucion, decT)} s` : '—' }),
-        el('td', { text: r.pasos != null ? fmt(r.pasos, 0) : '—' }),
-        el('td', { text: errTxt }),
-        el('td', { text: ratio != null ? `×${fmt(ratio, 2)}` : '—' })
-      );
-    }) : [el('tr', {}, el('td', { colspan: '5', class: 'texto-suave', text: 'Sin ejecuciones en este escenario. Selecciona propagadores y pulsa «Comparar en GMAT».' }))]))
-  );
-
-  cardProp.append(
-    el('div', { class: 'rend-card-head' },
-      el('div', {},
-        el('h2', { text: 'Comparativa de esfuerzo computacional: nuestro GBS vs propagadores de GMAT' }),
-        el('p', { text: 'Tiempo real de integración en GMAT, número de pasos adaptativos y precisión en la misma misión (pei2completo/esfuerzo_computacional).' })
-      ),
-      el('div', { class: 'rend-controles' }, segEsc, btnLanzarProp)
-    ),
-    checks,
-    avisoSpice,
-    el('div', { class: 'rend-grid-eq' },
-      el('div', { class: 'rend-subpanel' }, el('h3', {}, 'Tiempo de propagación en GMAT', el('span', { text: 'menor es mejor' })), gPropT),
-      el('div', { class: 'rend-subpanel' }, el('h3', {}, 'Número de pasos de integración', el('span', { text: 'esfuerzo numérico' })), gPropP)
-    ),
-    tablaProp
-  );
-  cont.append(cardProp);
-
-  UI.graficas.push(
-    new GraficaRendBarras(gPropT, {
-      filas: listaProps.map((r) => ({
-        etiqueta: r.propagador, titulo: r.etiqueta, valor: r.t_ejecucion ?? 0,
-        color: r.es_gbs ? '--sonda' : '--accent', destacar: r.es_gbs,
-        detalle: [
-          `Tiempo GMAT: ${fmt(r.t_ejecucion, decT)} s (total ${fmt(r.elapsed_sec, 2)} s)`,
-          `Pasos: ${fmt(r.pasos, 0)}`,
-          esc === 'europa' ? `Error final vs v23: ${fmt(r.error_final_km, 2)} km` : `Deriva SMA: ${fmt(r.deriva_sma_km, 4)} km`,
-        ],
-      })),
-      unidad: 's', dec: decT, ejeY: 'Tiempo (s)',
-    }),
-    new GraficaRendBarras(gPropP, {
-      filas: listaProps.map((r) => ({
-        etiqueta: r.propagador, titulo: r.etiqueta, valor: r.pasos ?? 0,
-        color: r.es_gbs ? '--sonda' : '--europa', destacar: r.es_gbs,
-        detalle: [`Pasos: ${fmt(r.pasos, 0)}`, `Tiempo GMAT: ${fmt(r.t_ejecucion, decT)} s`],
-      })),
-      unidad: '', dec: 0, ejeY: 'Pasos',
-    })
-  );
-}
-
-function _renderPestanaParalelizacion(cont, d) {
-  const pg = d.cpu?.porkchop_global ?? {};
-  const gpuMax = (d.gpu ?? []).reduce((a, b) => ((b.speedup_gbs_kernel || 0) > (a?.speedup_gbs_kernel || 0) ? b : a), null);
-  const sp4 = pg.gmat_1_nucleo_s && pg.gmat_4_nucleos_s ? pg.gmat_1_nucleo_s / pg.gmat_4_nucleos_s : null;
-  const spGpuTotal = pg.gmat_1_nucleo_s && pg.gpu_cuda_s ? pg.gmat_1_nucleo_s / pg.gpu_cuda_s : null;
-
-  cont.append(el('section', { class: 'rend-resumen' },
-    el('div', { class: 'rend-kpi-card' },
-      el('span', { class: 'etq', text: '1 núcleo GMAT (serie)' }),
-      el('span', { class: 'val' }, pg.gmat_1_nucleo_s ? fmt(pg.gmat_1_nucleo_s / 60, 1) : '—', el('small', { text: 'min' })),
-      el('span', { class: 'sub', text: `${fmt(pg.gmat_1_nucleo_s, 0)} s en las ${fmt(pg.celdas, 0)} celdas del porkchop` })
-    ),
-    el('div', { class: 'rend-kpi-card' },
-      el('span', { class: 'etq', text: 'Varios núcleos GMAT (4N)' }),
-      el('span', { class: 'val' }, sp4 ? `×${fmt(sp4, 2)}` : '—', el('small', { text: 'speedup' })),
-      el('span', { class: 'sub', text: `${fmt(pg.gmat_4_nucleos_s / 60, 1)} min (${fmt(pg.gmat_4_nucleos_s, 0)} s) con 4 sesiones MCP-GMAT` })
-    ),
-    el('div', { class: 'rend-kpi-card destacada' },
-      el('span', { class: 'etq', text: 'GPU CUDA (kernel GBS)' }),
-      el('span', { class: 'val' }, gpuMax ? `×${fmt(gpuMax.speedup_gbs_kernel, 0)}` : '—', el('small', { text: 'vs CPU' })),
-      el('span', { class: 'sub', text: gpuMax ? `${fmt(gpuMax.gbs_cpu, 1)} s CPU → ${fmt(gpuMax.gbs_gpu_kernel, 2)} s GPU (${fmt(gpuMax.N, 0)} tray.)` : 'Sin benchmark GPU' })
-    ),
-    el('div', { class: 'rend-kpi-card' },
-      el('span', { class: 'etq', text: 'Aceleración total 1N → GPU' }),
-      el('span', { class: 'val' }, spGpuTotal ? `×${fmt(spGpuTotal, 0)}` : '—'),
-      el('span', { class: 'sub', text: `2 294 celdas: ${fmt(pg.gmat_1_nucleo_s, 0)} s (1 núcleo) → ${fmt(pg.gpu_cuda_s, 2)} s (GPU)` })
-    )
-  ));
-
-  const filasGlobal = [
-    { lbl: 'GMAT — 1 núcleo (serie)', sub: 'RungeKutta89, 1 sesión', s: pg.gmat_1_nucleo_s, color: 'var(--ink-3)' },
-    { lbl: 'GMAT — 4 núcleos (MCP paralelo)', sub: '4 sesiones simultáneas', s: pg.gmat_4_nucleos_s, color: 'var(--tierra)' },
-    { lbl: 'CPU NumPy — Lambert + GBS', sub: 'Vectorizado en 1 CPU', s: pg.cpu_numpy_s, color: 'var(--jupiter)' },
-    { lbl: 'GPU CUDA — Lambert + GBS kernel', sub: '1 hilo CUDA / trayectoria', s: pg.gpu_cuda_s, color: 'var(--sonda)' },
-  ].filter((x) => x.s > 0);
-  const logMin = Math.log10(Math.min(...filasGlobal.map((x) => x.s)) * 0.4);
-  const logMax = Math.log10(Math.max(...filasGlobal.map((x) => x.s)));
-  const tRefGlobal = filasGlobal[0]?.s || 1;
-  cont.append(el('section', { class: 'rend-card' },
-    el('div', { class: 'rend-card-head' },
-      el('div', {},
-        el('h2', { text: '1 núcleo vs varios núcleos vs GPU (Porkchop completo: 2 294 celdas)' }),
-        el('p', { text: 'Comparación directa del tiempo total para resolver la malla completa Tierra–Júpiter (escala logarítmica).' })
-      )
-    ),
-    el('div', { class: 'rend-barra-global' }, ...filasGlobal.map((f) => {
-      const pct = Math.max(4, Math.min(100, ((Math.log10(f.s) - logMin) / Math.max(0.1, logMax - logMin)) * 100));
-      const sp = tRefGlobal / f.s;
-      const tTxt = f.s >= 120 ? `${fmt(f.s / 60, 1)} min` : f.s >= 1 ? `${fmt(f.s, 2)} s` : `${fmt(f.s * 1000, 0)} ms`;
-      return el('div', { class: 'rend-fila-global' },
-        el('div', { class: 'lbl' }, f.lbl, ' ', el('small', { text: `(${f.sub})` })),
-        el('div', { class: 'pista' }, el('div', { class: 'fill', style: `width:${pct.toFixed(1)}%;background:${f.color}` })),
-        el('div', { class: 'dato' }, tTxt, sp > 1.05 ? el('small', { text: `×${fmt(sp, sp >= 100 ? 0 : 1)}` }) : null)
-      );
-    }))
-  ));
-
-  const tieneCpuJson = !!d.cpu?.cpu_json?.resultados?.length;
-  const tieneGmatCsv = !!d.cpu?.gmat_csv?.length;
-  const usarJson = S.rend.fuenteCpu === 'cpu_json' || (S.rend.fuenteCpu === 'auto' && tieneCpuJson);
-  const filasCpu = usarJson ? d.cpu.cpu_json.resultados : (d.cpu?.gmat_csv ?? []);
-  const celdasCpuMostrar = usarJson ? d.cpu.cpu_json.celdas : (d.cpu?.gmat_csv?.[0]?.celdas ?? 48);
-
-  const cardCpu = el('section', { class: 'rend-card' });
-  const selCeldas = el('select', { 'aria-label': 'Celdas CPU', onchange: (e) => { S.rend.celdasCpu = parseInt(e.target.value, 10); } },
-    ...[24, 48, 120, 240].map((v) => el('option', { value: String(v), text: `${v} celdas`, selected: S.rend.celdasCpu === v }))
-  );
-  const selNucleos = el('select', { 'aria-label': 'Núcleos CPU', onchange: (e) => { S.rend.nucleosCpu = e.target.value; } },
-    ...[['1,2,4', '1 → 4 núcleos'], ['1,2,4,8', '1 → 8 núcleos'], ['1,2,4,8,16', '1 → 16 núcleos']].map(([v, txt]) =>
-      el('option', { value: v, text: txt, selected: S.rend.nucleosCpu === v }))
-  );
-  const selModoCpu = el('select', { 'aria-label': 'Modo GMAT', onchange: (e) => { S.rend.modoCpu = e.target.value; } },
-    el('option', { value: 'propagar', text: 'Modo propagar', selected: S.rend.modoCpu === 'propagar' }),
-    el('option', { value: 'refinar', text: 'Modo refinar (DC)', selected: S.rend.modoCpu === 'refinar' })
-  );
-  const segFuenteCpu = (tieneCpuJson && tieneGmatCsv) ? el('div', { class: 'segmentado' },
-    el('button', { type: 'button', 'aria-pressed': String(usarJson), text: `CPU JSON (${d.cpu.cpu_json.celdas} cel.)`,
-      onclick: () => { S.rend.fuenteCpu = 'cpu_json'; construirVistaRendimiento(); } }),
-    el('button', { type: 'button', 'aria-pressed': String(!usarJson), text: `Benchmark GMAT (${d.cpu.gmat_csv[0].celdas} cel.)`,
-      onclick: () => { S.rend.fuenteCpu = 'gmat_csv'; construirVistaRendimiento(); } })
-  ) : null;
-  const btnLanzarCpu = el('button', { class: 'btn btn-primario', type: 'button', disabled: !!S.trabajo, onclick: lanzarBenchCpu },
-    icono('i-ejecutar'), el('span', { text: 'Ejecutar escalado CPU' })
-  );
-
-  const gCpuT = el('div', { class: 'grafica' });
-  const gCpuS = el('div', { class: 'grafica' });
-  const tablaCpu = el('table', { class: 'rend-tabla' },
-    el('thead', {}, el('tr', {},
-      el('th', { text: 'Núcleos (sesiones GMAT)' }),
-      el('th', { text: 'Tiempo total' }),
-      el('th', { text: 's / celda' }),
-      el('th', { text: 'Speedup' }),
-      el('th', { text: 'Eficiencia paralela' })
-    )),
-    el('tbody', {}, ...filasCpu.map((f) => el('tr', {},
-      el('td', { text: f.nucleos === 1 ? '1 núcleo (en serie)' : `${f.nucleos} núcleos en paralelo` }),
-      el('td', { text: `${fmt(f.tiempo_s, 2)} s` }),
-      el('td', { text: `${fmt(f.s_por_celda, 3)} s` }),
-      el('td', { text: `×${fmt(f.speedup, 2)}` }),
-      el('td', { text: `${fmt((f.eficiencia || 0) * 100, 1)} %` })
-    )))
-  );
-
-  cardCpu.append(
-    el('div', { class: 'rend-card-head' },
-      el('div', {},
-        el('h2', { text: `Paralelización en CPU: 1 núcleo vs varios núcleos (${fmt(celdasCpuMostrar, 0)} celdas)` }),
-        el('p', { text: `Reparto dinámico de celdas reales del porkchop entre K procesos GMAT independientes vía MCP-GMAT (${d.capacidades?.cpu_nucleos ?? '?'} hilos lógicos en este PC).` })
-      ),
-      el('div', { class: 'rend-controles' }, segFuenteCpu, selCeldas, selNucleos, selModoCpu, btnLanzarCpu)
-    ),
-    el('div', { class: 'rend-grid-eq' },
-      el('div', { class: 'rend-subpanel' }, el('h3', {}, 'Tiempo total (1 núcleo vs K núcleos)', el('span', { text: 'segundos' })), gCpuT),
-      el('div', { class: 'rend-subpanel' }, el('h3', {}, 'Speedup real frente al ideal lineal', el('span', { text: 'S = T₁ / Tₖ' })), gCpuS)
-    ),
-    tablaCpu
-  );
-  cont.append(cardCpu);
-
-  const filasGpu = d.gpu ?? [];
-  const gGpu = el('div', { class: 'grafica' });
-  const tablaGpu = el('table', { class: 'rend-tabla' },
-    el('thead', {}, el('tr', {},
-      el('th', { text: 'N celdas' }),
-      el('th', { text: 'Lambert CPU' }),
-      el('th', { text: 'Lambert GPU' }),
-      el('th', { text: 'GBS CPU (NumPy)' }),
-      el('th', { text: 'GBS GPU vect.' }),
-      el('th', { text: 'GBS GPU kernel CUDA' }),
-      el('th', { text: 'Speedup GBS' })
-    )),
-    el('tbody', {}, ...filasGpu.map((f) => el('tr', {},
-      el('td', { text: fmt(f.N, 0) }),
-      el('td', { text: f.lambert_cpu != null ? `${fmt(f.lambert_cpu, 3)} s` : '—' }),
-      el('td', { text: f.lambert_gpu != null ? `${fmt(f.lambert_gpu, 3)} s` : '—' }),
-      el('td', { text: f.gbs_cpu != null ? `${fmt(f.gbs_cpu, 2)} s` : '—' }),
-      el('td', { text: f.gbs_gpu_vectorizado != null ? `${fmt(f.gbs_gpu_vectorizado, 2)} s` : '—' }),
-      el('td', { style: 'color:var(--sonda);font-weight:700', text: f.gbs_gpu_kernel != null ? `${fmt(f.gbs_gpu_kernel, 3)} s` : '—' }),
-      el('td', { style: 'color:var(--ok);font-weight:700', text: f.speedup_gbs_kernel != null ? `×${fmt(f.speedup_gbs_kernel, 0)}` : 'solo GPU' })
-    )))
-  );
-
-  cont.append(el('section', { class: 'rend-card' },
-    el('div', { class: 'rend-card-head' },
-      el('div', {},
-        el('h2', { text: 'Paralelización en GPU (CuPy y kernel CUDA propio)' }),
-        el('p', { text: 'Escalado de N = 2 294 hasta 703 961 trayectorias (100 pasos × 6 niveles GBS = 4 800 evaluaciones de F por trayectoria, RTX 3050 Laptop float64).' })
-      )
-    ),
-    el('div', { class: 'rend-grid-2' },
-      el('div', { class: 'rend-subpanel' },
-        el('h3', {}, 'CPU vs GPU en escala log-log', el('span', { text: 'pasa el ratón por cada N' })),
-        gGpu,
-        el('div', { class: 'leyenda-grafica' },
-          el('span', {}, el('i', { class: 'sim-marca raya', style: 'border-color:var(--tierra)' }), 'Lambert CPU'),
-          el('span', {}, el('i', { class: 'sim-marca punto', style: 'background:var(--tierra)' }), 'Lambert GPU'),
-          el('span', {}, el('i', { class: 'sim-marca raya', style: 'border-color:var(--jupiter)' }), 'GBS CPU'),
-          el('span', {}, el('i', { class: 'sim-marca punto', style: 'background:var(--europa)' }), 'GBS GPU vect.'),
-          el('span', {}, el('i', { class: 'sim-marca punto', style: 'background:var(--sonda)' }), 'GBS GPU kernel CUDA')
-        )
-      ),
-      el('div', { class: 'rend-subpanel' },
-        el('h3', {}, 'Tabla de tiempos y aceleración', el('span', { text: 'tests/resultados/benchmark_gpu.csv' })),
-        tablaGpu,
-        el('p', { class: 'rend-nota', text: 'El kernel CUDA propio integra cada trayectoria entera en registros en un único lanzamiento, evitando los ~15 micro-kernels por paso de la versión vectorizada.' })
-      )
-    )
-  ));
-
-  UI.graficas.push(
-    new GraficaRendBarras(gCpuT, {
-      filas: filasCpu.map((f) => ({
-        etiqueta: f.nucleos === 1 ? '1 núcleo' : `${f.nucleos} núcleos`,
-        sub: `×${fmt(f.speedup, 2)}`,
-        valor: f.tiempo_s,
-        color: f.nucleos === 1 ? '--ink-3' : '--accent',
-        detalle: [`Tiempo: ${fmt(f.tiempo_s, 2)} s`, `${fmt(f.s_por_celda, 3)} s/celda`, `Speedup: ×${fmt(f.speedup, 2)} (${fmt((f.eficiencia || 0) * 100, 1)} %)`],
-      })),
-      unidad: 's', dec: 1, ejeY: 'Tiempo (s)',
-    }),
-    new GraficaSpeedup(gCpuS, filasCpu),
-    new GraficaGpuLogLog(gGpu, filasGpu)
-  );
-}
-
 // ---------------------------------------------------------------- Navegación
 async function abrirMision(mision) {
   S.mision = mision;
   S.pantalla = 'sim';
-  if (mision === 'jupiter' && (S.modoJ === 'esfuerzo' || S.modoJ === 'paralelizacion')) {
-    S.modoJ = 'transferencia';
-    $$('#mision-jupiter button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.modo === S.modoJ)));
-  }
   $('#menu').hidden = true;
   $('#sim').hidden = false;
   $('#titulo-mision').textContent = mision === 'jupiter' ? 'Júpiter' : 'Customize';
@@ -2456,20 +1825,6 @@ async function cargarResultadoJupiter() {
 
 function construirTodo() {
   pausar();
-  const esRend = esModoExtra();
-  $('#sim').classList.toggle('modo-rendimiento', esRend);
-  $('.sim-cuerpo').hidden = esRend;
-  $('#vista-rendimiento').hidden = !esRend;
-  if (esRend) {
-    construirVistaRendimiento();
-    actualizarEstadoResultado();
-    return;
-  }
-  if (!S.visor) {
-    try { S.visor = new Visor($('#visor')); } catch (e) {
-      avisar(`No se pudo iniciar WebGL en este navegador (${e.message}). La escena 3D no estará disponible.`);
-    }
-  }
   if (S.visor) {
     S.visor.limpiar();
     S.escena = null;
@@ -2513,14 +1868,6 @@ function actualizarVacio() {
 function actualizarEstadoResultado() {
   const n = $('#estado-resultado');
   n.replaceChildren();
-  if (S.mision === 'jupiter' && S.modoJ === 'esfuerzo') {
-    n.append('Comparativa de propagadores: ', el('b', { text: 'nuestro GBS vs GMAT' }), '.');
-    return;
-  }
-  if (S.mision === 'jupiter' && S.modoJ === 'paralelizacion') {
-    n.append('Escalado: ', el('b', { text: '1 núcleo vs varios núcleos CPU vs GPU CUDA' }), '.');
-    return;
-  }
   if (S.mision === 'custom') {
     const r = S.datos.custom;
     if (r?.vista) n.append('Último resultado: ', el('b', { text: r.propagador }), `, ${fmt(r.vista.kpi.pasos, 0)} pasos`);
@@ -2614,44 +1961,22 @@ async function ejecutar() {
 
 async function seguirTrabajo(id, tipo) {
   S.trabajo = { id, tipo };
-  const esBench = tipo === 'bench_propagadores' || tipo === 'bench_cpu';
-  $('#ejecutando').hidden = esBench;
+  $('#ejecutando').hidden = false;
   $('#aviso-vacio').hidden = true;
   $('#btn-ejecutar').disabled = true;
   $('#btn-ejecutar span').textContent = 'Ejecutando…';
-  if (esBench && esModoExtra()) construirVistaRendimiento();
   try {
     for (;;) {
       const r = await api(`/api/trabajo/${id}`);
       if (!r.ok && r._status !== 200) { avisar(r.error || 'Se perdió el trabajo.'); break; }
-      const txt = `${r.etapa}${r.etapa.endsWith('…') ? '' : '…'}`;
-      $('#ejecutando-texto').textContent = txt;
+      $('#ejecutando-texto').textContent = `${r.etapa}${r.etapa.endsWith('…') ? '' : '…'}`;
       $('#ejecutando-tiempo').textContent = `${fmt(r.transcurrido, 0)} s`;
-      const rp = $('#rend-progreso');
-      if (rp) {
-        rp.hidden = false;
-        $('#rend-progreso-txt').textContent = txt;
-        $('#rend-progreso-tiempo').textContent = `${fmt(r.transcurrido, 0)} s`;
-        const pct = r.progreso != null ? Math.max(8, Math.round(r.progreso * 100)) : 25;
-        $('#rend-progreso-barra').style.width = `${pct}%`;
-      }
       if (r.estado === 'ok') {
         const res = r.resultado;
-        if (tipo === 'bench_propagadores' || tipo === 'bench_cpu') {
-          if (res?.rendimiento) S.datos.rendimiento = res.rendimiento;
-          else await cargarRendimiento(true);
-          avisar(tipo === 'bench_cpu' ? 'Escalado CPU completado.' : 'Comparativa de propagadores completada.', 'info');
-          if (esModoExtra()) construirVistaRendimiento();
-        } else if (tipo === 'custom') {
-          S.datos.custom = res;
-          avisar(`Simulación completada en ${fmt(res.t_ejecucion ?? res.elapsed_sec, 2)} s de GMAT (${res.propagador}).`, 'info');
-          if (S.mision === 'custom') construirTodo();
-        } else {
-          S.datos.europa = res;
-          S.datos.rendimiento = null;
-          avisar(`Simulación completada en ${fmt(res.t_ejecucion ?? res.elapsed_sec, 2)} s de GMAT (${res.propagador}).`, 'info');
-          if (S.mision === 'jupiter') construirTodo();
-        }
+        if (tipo === 'custom') S.datos.custom = res;
+        else { S.datos.europa = res; }
+        avisar(`Simulación completada en ${fmt(res.t_ejecucion ?? res.elapsed_sec, 2)} s de GMAT (${res.propagador}).`, 'info');
+        if ((S.mision === 'custom') === (tipo === 'custom')) construirTodo();
         break;
       }
       if (r.estado === 'error' || r.estado === 'cancelado') {
@@ -2664,11 +1989,8 @@ async function seguirTrabajo(id, tipo) {
   } finally {
     S.trabajo = null;
     $('#ejecutando').hidden = true;
-    const rp = $('#rend-progreso');
-    if (rp) rp.hidden = true;
     $('#btn-ejecutar').disabled = false;
     $('#btn-ejecutar span').textContent = 'Ejecutar en GMAT';
-    if (esBench && esModoExtra()) construirVistaRendimiento();
     actualizarVacio();
     actualizarEstadoResultado();
   }
@@ -2683,7 +2005,7 @@ let _ultimo = performance.now();
 function bucle(ahora) {
   const dt = Math.min(0.1, (ahora - _ultimo) / 1000);
   _ultimo = ahora;
-  if (S.pantalla === 'sim' && !esModoExtra()) {
+  if (S.pantalla === 'sim') {
     const esc = S.escena;
     if (esc && S.playing) {
       S.t += (dt * esc.duracion * S.velocidad) / DURACION_BASE_S;
@@ -2692,7 +2014,7 @@ function bucle(ahora) {
     if (esc) esc.update(S.t);
     S.visor?.render(dt);
     actualizarHud();
-  } else if (S.pantalla === 'menu' && !reducirMovimiento) {
+  } else if (!reducirMovimiento) {
     const t = ahora / 1000;
     menuMini.forEach((m) => m.render(t));
   }
@@ -2750,16 +2072,10 @@ async function iniciar() {
       if (r.ok) { S.datos.europa = r; construirTodo(); } else { actualizarEstadoResultado(); actualizarVacio(); }
     } else actualizarEstadoResultado();
   });
-  $$('#mision-jupiter button').forEach((b) => b.addEventListener('click', async () => {
+  $$('#mision-jupiter button').forEach((b) => b.addEventListener('click', () => {
     if (S.modoJ === b.dataset.modo) return;
     S.modoJ = b.dataset.modo;
     $$('#mision-jupiter button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    if (S.modoJ === 'esfuerzo' || S.modoJ === 'paralelizacion') {
-      await cargarRendimiento();
-    } else {
-      if (!S.datos.porkchop) api('/api/porkchop').then((d) => { S.datos.porkchop = d; dibujarPorkchop(); });
-      if (!S.datos.europa && !S.datos.previa) await cargarResultadoJupiter();
-    }
     construirTodo();
   }));
   const form = $('#mision-custom');
@@ -2798,9 +2114,7 @@ async function iniciar() {
     if (e.code === 'Home') { S.t = 0; actualizarHud(true); }
   });
   let _rz;
-  const _ro = new ResizeObserver(() => { clearTimeout(_rz); _rz = setTimeout(() => UI.graficas.forEach((g) => g.dibujar()), 120); });
-  _ro.observe($('#panel'));
-  _ro.observe($('#vista-rendimiento'));
+  new ResizeObserver(() => { clearTimeout(_rz); _rz = setTimeout(() => UI.graficas.forEach((g) => g.dibujar()), 120); }).observe($('#panel'));
 
   requestAnimationFrame(bucle);
 

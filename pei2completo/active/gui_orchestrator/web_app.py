@@ -61,9 +61,6 @@ PORKCHOP_CSV = (  # porkchop ya calculado (mismo mallado que Europa_Porkchop.scr
     PEI2 / "paralelizacion" / "GPU" / "resultados" / "porkchop_gpu.csv",
 )
 RESULTADOS = AQUI / "resultados"  # caché JSON de las últimas ejecuciones de la interfaz
-ESFUERZO_DIR = PEI2 / "esfuerzo_computacional"
-if ESFUERZO_DIR.is_dir() and str(ESFUERZO_DIR) not in sys.path:
-    sys.path.insert(0, str(ESFUERZO_DIR))
 
 PROPAGADORES = {  # valor de Prop.Type -> etiqueta en la interfaz
     "RungeKutta89": "RungeKutta89",
@@ -1364,65 +1361,22 @@ def _tarea_europa(aviso, cancelado, trabajo, propagador):
     return asyncio.run(simular_mision_europa(propagador=propagador, aviso=aviso, cancelado=cancelado))
 
 
-def _tarea_bench_propagadores(aviso, cancelado, trabajo, escenario, propagadores):
-    from comparativa import ejecutar_comparativa_propagadores
-    return ejecutar_comparativa_propagadores(
-        escenario=escenario, propagadores=propagadores, aviso=aviso, cancelado=cancelado,
-        progreso_cb=lambda p: setattr(trabajo, "progreso", p),
-    )
-
-
-def _tarea_bench_cpu(aviso, cancelado, trabajo, n_celdas, nucleos, modo):
-    from comparativa import ejecutar_escalado_cpu
-    return ejecutar_escalado_cpu(
-        n_celdas=n_celdas, nucleos=nucleos, modo=modo, aviso=aviso, cancelado=cancelado,
-        progreso_cb=lambda p: setattr(trabajo, "progreso", p),
-    )
-
-
-def _cargar_rendimiento():
-    from comparativa import cargar_rendimiento
-    return cargar_rendimiento()
-
-
 class Ocupado(Exception):
     pass
 
 
 def lanzar_trabajo(datos):
     mision = str(datos.get("mision", "custom"))
-    if mision == "bench_propagadores":
-        escenario = str(datos.get("escenario", "leo")).strip().lower()
-        if escenario not in ("leo", "europa"):
-            raise ValueError(f"Escenario no permitido: {escenario}")
-        props = datos.get("propagadores") or ["GBS", "RungeKutta89", "PrinceDormand78", "RungeKutta68", "PrinceDormand45"]
-        props = [str(p).strip() for p in props if str(p).strip() in PROPAGADORES]
-        if not props:
-            raise ValueError("Selecciona al menos un propagador válido.")
-        objetivo, kwargs, canal = _tarea_bench_propagadores, {"escenario": escenario, "propagadores": props}, "gmat"
-    elif mision == "bench_cpu":
-        n_celdas = int(datos.get("n_celdas", 48))
-        if not 4 <= n_celdas <= 2294:
-            raise ValueError("El número de celdas debe estar entre 4 y 2294.")
-        nucleos_raw = datos.get("nucleos") or [1, 2, 4]
-        nucleos = sorted({int(k) for k in nucleos_raw if 1 <= int(k) <= 32})
-        if not nucleos:
-            raise ValueError("Indica al menos un número de núcleos válido (1..32).")
-        modo = str(datos.get("modo", "propagar")).strip()
-        if modo not in ("propagar", "refinar"):
-            raise ValueError(f"Modo no permitido: {modo}")
-        objetivo, kwargs, canal = _tarea_bench_cpu, {"n_celdas": n_celdas, "nucleos": nucleos, "modo": modo}, "gmat"
+    propagador = str(datos.get("propagador", "RungeKutta89")).strip()
+    if propagador not in PROPAGADORES:
+        raise ValueError(f"Propagador no permitido: {propagador}")
+    if mision == "custom":
+        params = _validar_custom(datos.get("params") or {})
+        objetivo, kwargs, canal = _tarea_custom, {"propagador": propagador, "params": params}, "gmat"
+    elif mision == "europa":
+        objetivo, kwargs, canal = _tarea_europa, {"propagador": propagador}, "gmat"
     else:
-        propagador = str(datos.get("propagador", "RungeKutta89")).strip()
-        if propagador not in PROPAGADORES:
-            raise ValueError(f"Propagador no permitido: {propagador}")
-        if mision == "custom":
-            params = _validar_custom(datos.get("params") or {})
-            objetivo, kwargs, canal = _tarea_custom, {"propagador": propagador, "params": params}, "gmat"
-        elif mision == "europa":
-            objetivo, kwargs, canal = _tarea_europa, {"propagador": propagador}, "gmat"
-        else:
-            raise ValueError(f"Misión desconocida: {mision}")
+        raise ValueError(f"Misión desconocida: {mision}")
     with _LOCK:
         activo = _ACTIVOS.get(canal)
         if activo is not None and activo.activo:
@@ -1521,8 +1475,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(estado_sistema())
             if ruta == "/api/porkchop":
                 return self._send_json(cargar_porkchop())
-            if ruta == "/api/rendimiento":
-                return self._send_json(_cargar_rendimiento())
             if ruta == "/api/vista_previa":
                 return self._send_json(vista_previa_europa())
             if ruta == "/api/resultado":
