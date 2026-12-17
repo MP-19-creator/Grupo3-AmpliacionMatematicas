@@ -1,0 +1,9 @@
+# Rutas que web_app.py añade a sys.path en tiempo de ejecución; Pyrefly no las ve sin esto.
+# Mismo nivel de comprobación que sin fichero de configuración (el IDE usa "basic" por defecto).
+preset = "basic"
+
+search-path = [
+    ".",
+    "MCP-GMAT/src",
+    "esfuerzo_computacional",
+]
